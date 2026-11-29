@@ -331,7 +331,6 @@ function renderServiceReminders(reminders) {
             ? "bg-emerald-100 text-emerald-700"
             : "bg-sky-100 text-sky-700";
 
-      // Jika sudah dibayar, tampilkan "Sudah Dibayar" tanpa angka sisa hari
       const statusText = item.overdue
         ? `Terlambat ${Math.abs(item.daysRemaining)} hari`
         : item.daysRemaining === 0
@@ -1011,8 +1010,13 @@ function bindDashboardEvents() {
         throw new Error("Nilai odometer harus berupa angka valid (>= 0).");
       }
 
+      if (parsedCurrentOdo < parsedInitialOdo) {
+        throw new Error("Odometer Terkini tidak boleh lebih kecil dari Odometer Awal.");
+      }
+
+      // Simpan nilai Odometer Awal sesuai input user, atau naikkan jika Odometer Terkini diisi lebih besar
       const effectiveInitialOdo =
-        parsedCurrentOdo !== telemetryBefore.currentOdometer
+        parsedCurrentOdo > telemetryBefore.currentOdometer
           ? Math.max(parsedInitialOdo, parsedCurrentOdo)
           : parsedInitialOdo;
 
@@ -1029,9 +1033,14 @@ function bindDashboardEvents() {
         plate_due_date: String(formData.get("plate_due_date") || "") || null
       });
 
-      state.vehicles = state.vehicles.map((item) =>
-        item.id === vehicle.id ? { ...item, ...updated } : item
-      );
+      // Muat ulang daftar kendaraan langsung dari Supabase agar state sinkron 100%
+      state.vehicles = await listVehicles();
+      if (!state.vehicles.some((item) => item.id === vehicle.id)) {
+        state.vehicles = state.vehicles.map((item) =>
+          item.id === vehicle.id ? { ...item, ...updated } : item
+        );
+      }
+
       renderVehicleSelector();
       renderDashboard();
       closeModal("modal-edit-vehicle");
