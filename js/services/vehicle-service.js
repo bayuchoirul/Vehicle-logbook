@@ -224,6 +224,7 @@ export async function deleteMaintenanceLog(logId) {
  * @returns {Promise<import("../types.js").VehicleComponentRule[]>}
  */
 export async function listVehicleComponentRules() {
+  const supabase = await getSupabaseClient();
   const { data, error } = await supabase
     .from("vehicle_component_rules")
     .select("*")
