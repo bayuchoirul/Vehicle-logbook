@@ -36,6 +36,16 @@ import {
   showToast
 } from "../utils/dom.js";
 
+/**
+ * @typedef {import("../types.js").VehicleComponentRule & {
+ *   default_max_km?: number | null,
+ *   default_max_months?: number | null,
+ *   interval_months?: number | null,
+ *   warn_threshold_pct?: number | null,
+ *   crit_threshold_pct?: number | null
+ * }} ComponentRuleRecord
+ */
+
 const STORAGE_VEHICLE_KEY = "vehicle_logbook_active_vehicle_id";
 
 const BADGE_LABELS_ID = {
@@ -126,7 +136,7 @@ const state = {
   activeVehicleId: "",
   /** @type {import("../types.js").FuelPriceOption[]} */
   fuelPrices: [],
-  /** @type {import("../types.js").VehicleComponentRule[]} */
+  /** @type {ComponentRuleRecord[]} */
   componentRules: [],
   selectedVehicleTypeFilter: "AUTO",
   selectedBadgeFilter: "ALL",
@@ -178,7 +188,7 @@ function getVehicleMotorType(vehicle) {
  * Returns component rules filtered by the active vehicle's profile type for non-admins,
  * or by the selected filter mode when the signed-in user is an Admin.
  *
- * @returns {import("../types.js").VehicleComponentRule[]}
+ * @returns {ComponentRuleRecord[]}
  */
 function getRulesForActiveVehicleType() {
   const mode = state.isAdmin ? state.selectedVehicleTypeFilter : "AUTO";
@@ -203,6 +213,134 @@ function getTodayIsoDate() {
   const now = new Date();
   const offsetMs = now.getTimezoneOffset() * 60000;
   return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
+}
+
+/**
+ * Adds a whole number of calendar months to an ISO date string (YYYY-MM-DD),
+ * clamping to the last day of the target month to prevent date overflow.
+ *
+ * @param {string} isoDate
+ * @param {number} months
+ * @returns {string}
+ */
+function addMonthsToIsoDate(isoDate, months) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(isoDate || ""));
+  if (!match) return getTodayIsoDate();
+
+  const year = Number(match[1]);
+  const monthIndex = Number(match[2]) - 1;
+  const day = Number(match[3]);
+
+  const totalMonths = monthIndex + Math.round(months);
+  const targetYear = year + Math.floor(totalMonths / 12);
+  const targetMonth = ((totalMonths % 12) + 12) % 12;
+  const maxDaysInMonth = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(day, maxDaysInMonth);
+
+  const mm = String(targetMonth + 1).padStart(2, "0");
+  const dd = String(clampedDay).padStart(2, "0");
+  return `${targetYear}-${mm}-${dd}`;
+}
+
+/**
+ * Calculates calendar days between two YYYY-MM-DD dates (positive when toIso > fromIso).
+ *
+ * @param {string} fromIso
+ * @param {string} toIso
+ * @returns {number}
+ */
+function diffCalendarDays(fromIso, toIso) {
+  const m1 = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(fromIso || ""));
+  const m2 = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(toIso || ""));
+  if (!m1 || !m2) return 0;
+
+  const utc1 = Date.UTC(Number(m1[1]), Number(m1[2]) - 1, Number(m1[3]));
+  const utc2 = Date.UTC(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3]));
+  return Math.round((utc2 - utc1) / 86400000);
+}
+
+/**
+ * Formats a positive day count into compact Indonesian months/days (e.g., "5 bln 12 hr", "18 hari").
+ *
+ * @param {number} totalDays
+ * @returns {string}
+ */
+function formatDurationDaysID(totalDays) {
+  const absDays = Math.max(0, Math.round(totalDays));
+  if (absDays === 0) return "0 hari";
+
+  const months = Math.floor(absDays / 30);
+  const days = absDays % 30;
+
+  if (months > 0 && days > 0) return `${months} bln ${days} hr`;
+  if (months > 0) return `${months} bln`;
+  return `${days} hari`;
+}
+
+/**
+ * Resolves the fallback baseline date (YYYY-MM-DD) for components without prior service logs,
+ * using the earliest recorded log date or vehicle creation timestamp.
+ *
+ * @param {import("../types.js").Vehicle | null} vehicle
+ * @returns {string}
+ */
+function getFallbackBaselineDate(vehicle) {
+  /** @type {string[]} */
+  const candidates = [];
+
+  if (vehicle?.created_at) {
+    const createdIso = String(vehicle.created_at).slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(createdIso)) {
+      candidates.push(createdIso);
+    }
+  }
+
+  for (const f of state.fuelLogs) {
+    const d = String(f.logged_at || "").slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) candidates.push(d);
+  }
+
+  for (const m of state.maintenanceLogs) {
+    const d = String(m.logged_at || "").slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) candidates.push(d);
+  }
+
+  if (!candidates.length) return getTodayIsoDate();
+  candidates.sort((a, b) => a.localeCompare(b));
+  return candidates[0];
+}
+
+/**
+ * Maps wear percentage against rule thresholds to Tailwind bar & text classes.
+ *
+ * @param {number} wearPct
+ * @param {number} warnPct
+ * @param {number} critPct
+ * @param {boolean} hasServiceHistory
+ * @returns {{ barColor: string, textColor: string, level: "ok" | "warn" | "crit" }}
+ */
+function resolveWearSeverityStyles(wearPct, warnPct, critPct, hasServiceHistory) {
+  if (wearPct >= 100 || wearPct >= critPct) {
+    return {
+      barColor: "bg-rose-500",
+      textColor: "text-rose-700 font-semibold",
+      level: "crit"
+    };
+  }
+  if (wearPct >= warnPct) {
+    return {
+      barColor: "bg-amber-500",
+      textColor: "text-amber-700 font-semibold",
+      level: "warn"
+    };
+  }
+  return {
+    barColor: hasServiceHistory ? "bg-emerald-500" : "bg-sky-500",
+    textColor: hasServiceHistory
+      ? "text-emerald-700 font-semibold"
+      : "text-sky-700 font-semibold",
+    level: "ok"
+  };
 }
 
 /**
@@ -351,7 +489,7 @@ function renderMaintCategoryOptions(preselectedRuleId) {
     return;
   }
 
-  /** @type {Map<string, import("../types.js").VehicleComponentRule[]>} */
+  /** @type {Map<string, ComponentRuleRecord[]>} */
   const byBadge = new Map();
   for (const rule of applicableRules) {
     const list = byBadge.get(rule.badge_label) || [];
@@ -365,13 +503,17 @@ function renderMaintCategoryOptions(preselectedRuleId) {
       const optionsHtml = rules
         .map((r) => {
           const catKey = mapRuleToCategoryKey(r.badge_label, r.category_name);
-          const interval = r.interval_km ?? DEFAULT_SERVICE_INTERVALS_KM[catKey] ?? "";
+          const maxKm = Number(r.default_max_km ?? r.interval_km ?? 0);
+          const interval = maxKm > 0 ? maxKm : DEFAULT_SERVICE_INTERVALS_KM[catKey] ?? "";
+          const months = Number(r.default_max_months ?? r.interval_months ?? 0);
           const isSelected = preselectedRuleId && r.id === preselectedRuleId ? "selected" : "";
           return `<option value="${escapeHtml(catKey)}" data-rule-id="${escapeHtml(
             r.id
           )}" data-rule-name="${escapeHtml(r.category_name)}" data-interval="${escapeHtml(
             String(interval)
-          )}" ${isSelected}>${escapeHtml(r.category_name)}</option>`;
+          )}" data-months="${escapeHtml(String(months || ""))}" ${isSelected}>${escapeHtml(
+            r.category_name
+          )}</option>`;
         })
         .join("");
       return `<optgroup label="${escapeHtml(groupLabel)}">${optionsHtml}</optgroup>`;
@@ -405,28 +547,41 @@ function updateFuelLitersPreview() {
 function updateMaintIntervalHint() {
   const categorySelect = /** @type {HTMLSelectElement | null} */ (qs("#maint-category"));
   const odoInput = /** @type {HTMLInputElement | null} */ (qs("#maint-odometer"));
+  const dateInput = /** @type {HTMLInputElement | null} */ (qs("#maint-date"));
   const hintBox = /** @type {HTMLElement | null} */ (qs("#maint-interval-hint"));
   const labelEl = qs("#maint-interval-label");
   if (!categorySelect || !hintBox || !labelEl) return;
 
   const chosenOption = categorySelect.options[categorySelect.selectedIndex];
   const ruleInterval = Number(chosenOption?.dataset?.interval || 0);
+  const ruleMonths = Number(chosenOption?.dataset?.months || 0);
   const interval =
     ruleInterval > 0 ? ruleInterval : DEFAULT_SERVICE_INTERVALS_KM[categorySelect.value];
   const baseOdo = Number(String(odoInput?.value || "0").replace(",", "."));
+  const baseDate = String(dateInput?.value || getTodayIsoDate());
 
-  if (!interval || !Number.isFinite(baseOdo) || baseOdo < 0) {
+  if ((!interval && !ruleMonths) || !Number.isFinite(baseOdo) || baseOdo < 0) {
     hintBox.classList.add("hidden");
     hintBox.classList.remove("flex");
     return;
   }
 
-  const targetKm = Math.round(baseOdo + interval);
-  labelEl.textContent = `Saran interval +${formatNumber(interval, 0)} km → Target: ${formatNumber(
-    targetKm,
-    0
-  )} km`;
-  hintBox.dataset.suggestedKm = String(targetKm);
+  /** @type {string[]} */
+  const parts = [];
+  if (interval > 0) {
+    const targetKm = Math.round(baseOdo + interval);
+    parts.push(`+${formatNumber(interval, 0)} km (Target: ${formatNumber(targetKm, 0)} km)`);
+    hintBox.dataset.suggestedKm = String(targetKm);
+  } else {
+    delete hintBox.dataset.suggestedKm;
+  }
+
+  if (ruleMonths > 0) {
+    const nextDate = addMonthsToIsoDate(baseDate, ruleMonths);
+    parts.push(`${ruleMonths} bln (${formatDateID(nextDate)})`);
+  }
+
+  labelEl.textContent = `Saran: ${parts.join(" atau ")}`;
   hintBox.classList.remove("hidden");
   hintBox.classList.add("flex");
 }
@@ -568,8 +723,9 @@ function renderComponentBadgeFilter() {
 
 /**
  * Renders component rules from Supabase public.vehicle_component_rules
- * locked to the active vehicle profile's type ('matic' | 'bebek') for non-admins,
- * or reflecting the selected motor-type filter when the signed-in user is an Admin.
+ * evaluating BOTH distance (default_max_km) and elapsed time (default_max_months)
+ * on a "whichever comes first" basis, automatically sorted from highest wear percentage
+ * to lowest so components closest to due appear first.
  *
  * @param {number} currentOdometer
  */
@@ -582,6 +738,8 @@ function renderComponentRulesSection(currentOdometer) {
   const vehicle = getActiveVehicle();
   const initialOdo = Number(vehicle?.initial_odometer_km ?? 0);
   const runningOdo = Math.max(Number(currentOdometer) || 0, initialOdo);
+  const todayStr = getTodayIsoDate();
+  const fallbackBaseDate = getFallbackBaselineDate(vehicle);
 
   const effectiveType =
     !state.isAdmin || state.selectedVehicleTypeFilter === "AUTO"
@@ -597,10 +755,10 @@ function renderComponentRulesSection(currentOdometer) {
   if (subtitleEl) {
     subtitleEl.innerHTML = `Jenis: <strong class="text-slate-700">${escapeHtml(
       typeLabelText
-    )}</strong> • Odometer berjalan: <strong class="text-slate-700 tabular-nums">${formatNumber(
+    )}</strong> • Odometer: <strong class="text-slate-700 tabular-nums">${formatNumber(
       runningOdo,
       0
-    )} km</strong>`;
+    )} km</strong> • <span class="text-slate-500">Urutan keausan tertinggi (KM / Bulan)</span>`;
   }
 
   const profileRules = getRulesForActiveVehicleType();
@@ -622,95 +780,257 @@ function renderComponentRulesSection(currentOdometer) {
     countBadge.textContent = `${filtered.length} komponen`;
   }
 
-  grid.innerHTML = filtered
-    .map((rule) => {
-      const nameLower = rule.category_name.toLowerCase();
-      const shortName = nameLower.split("(")[0].trim();
+  const sortedLogsDesc = [...state.maintenanceLogs].sort((a, b) => {
+    const odoDiff = Number(b.odometer_km) - Number(a.odometer_km);
+    if (odoDiff !== 0) return odoDiff;
+    return String(b.logged_at || "").localeCompare(String(a.logged_at || ""));
+  });
 
-      const matchedLog = [...state.maintenanceLogs]
-        .sort((a, b) => Number(b.odometer_km) - Number(a.odometer_km))
-        .find((m) => {
-          const titleLower = String(m.title || "").toLowerCase();
-          return (
-            titleLower.includes(nameLower) ||
-            (shortName.length >= 5 && titleLower.includes(shortName))
-          );
-        });
+  const evaluatedRules = filtered.map((rule) => {
+    const nameLower = rule.category_name.toLowerCase();
+    const shortName = nameLower.split("(")[0].trim();
 
-      const intervalKm = rule.interval_km;
-      const baseOdo = matchedLog ? Number(matchedLog.odometer_km) || initialOdo : initialOdo;
-      const usedKm = Math.max(0, runningOdo - baseOdo);
-      const targetOdo =
-        matchedLog && Number(matchedLog.next_due_km) > 0
-          ? Number(matchedLog.next_due_km)
-          : intervalKm && intervalKm > 0
-            ? baseOdo + intervalKm
-            : null;
+    const matchedLog = sortedLogsDesc.find((m) => {
+      const titleLower = String(m.title || "").toLowerCase();
+      return (
+        titleLower.includes(nameLower) ||
+        (shortName.length >= 5 && titleLower.includes(shortName))
+      );
+    });
 
-      let statusHtml = "";
-      let detailLineHtml = "";
-      let progressHtml = "";
+    const hasServiceHistory = Boolean(matchedLog);
+    const maxKm = Number(rule.default_max_km ?? rule.interval_km ?? 0);
+    const maxMonths = Number(rule.default_max_months ?? rule.interval_months ?? 0);
+    const warnPct = Number(rule.warn_threshold_pct ?? 75);
+    const critPct = Number(rule.crit_threshold_pct ?? 90);
 
-      if (targetOdo && targetOdo > baseOdo) {
-        const spanKm = targetOdo - baseOdo;
-        const remainingKm = Math.round(targetOdo - runningOdo);
-        const pct = Math.min(100, Math.max(4, Math.round((usedKm / spanKm) * 100)));
-        const barColor =
-          remainingKm < 0
-            ? "bg-rose-500"
-            : remainingKm <= 500
-              ? "bg-amber-500"
-              : matchedLog
-                ? "bg-emerald-500"
-                : "bg-sky-500";
-        const statusColor =
-          remainingKm < 0
-            ? "text-rose-700 font-semibold"
-            : remainingKm <= 500
-              ? "text-amber-700 font-semibold"
-              : matchedLog
-                ? "text-emerald-700 font-semibold"
-                : "text-sky-700 font-semibold";
+    const baseOdo = matchedLog ? Number(matchedLog.odometer_km) || initialOdo : initialOdo;
+    const baseDate = matchedLog?.logged_at
+      ? String(matchedLog.logged_at).slice(0, 10)
+      : fallbackBaseDate;
 
-        statusHtml = `<span class="${statusColor} tabular-nums">${
+    // 1. Distance (KM) Calculation
+    const usedKm = Math.max(0, runningOdo - baseOdo);
+    const targetOdo =
+      matchedLog && Number(matchedLog.next_due_km) > 0
+        ? Number(matchedLog.next_due_km)
+        : maxKm > 0
+          ? baseOdo + maxKm
+          : null;
+    const hasKmIndicator = Boolean(targetOdo && targetOdo > baseOdo);
+    let kmWearPct = -1;
+    let remainingKm = 0;
+    let spanKm = 0;
+
+    if (hasKmIndicator && targetOdo !== null) {
+      spanKm = targetOdo - baseOdo;
+      remainingKm = Math.round(targetOdo - runningOdo);
+      kmWearPct = (usedKm / spanKm) * 100;
+    }
+
+    // 2. Time (default_max_months) Calculation
+    const hasTimeIndicator = maxMonths > 0 && /^\d{4}-\d{2}-\d{2}$/.test(baseDate);
+    let timeWearPct = -1;
+    let targetDate = "";
+    let elapsedDays = 0;
+    let remainingDays = 0;
+
+    if (hasTimeIndicator) {
+      targetDate = addMonthsToIsoDate(baseDate, maxMonths);
+      const totalSpanDays = Math.max(1, diffCalendarDays(baseDate, targetDate));
+      elapsedDays = Math.max(0, diffCalendarDays(baseDate, todayStr));
+      remainingDays = diffCalendarDays(todayStr, targetDate);
+      timeWearPct = (elapsedDays / totalSpanDays) * 100;
+    }
+
+    const peakWearPct = Math.max(kmWearPct, timeWearPct);
+    const secondaryWearPct = Math.min(kmWearPct, timeWearPct);
+
+    return {
+      rule,
+      matchedLog,
+      hasServiceHistory,
+      maxKm,
+      maxMonths,
+      warnPct,
+      critPct,
+      baseOdo,
+      baseDate,
+      usedKm,
+      targetOdo,
+      hasKmIndicator,
+      kmWearPct,
+      remainingKm,
+      spanKm,
+      hasTimeIndicator,
+      timeWearPct,
+      targetDate,
+      elapsedDays,
+      remainingDays,
+      peakWearPct,
+      secondaryWearPct
+    };
+  });
+
+  // Sort automatically from highest wear percentage (km or months) to lowest
+  evaluatedRules.sort((a, b) => {
+    const peakDiff = b.peakWearPct - a.peakWearPct;
+    if (Math.abs(peakDiff) > 0.001) return peakDiff;
+
+    const secondaryDiff = b.secondaryWearPct - a.secondaryWearPct;
+    if (Math.abs(secondaryDiff) > 0.001) return secondaryDiff;
+
+    return a.rule.category_name.localeCompare(b.rule.category_name, "id");
+  });
+
+  grid.innerHTML = evaluatedRules
+    .map((item) => {
+      const {
+        rule,
+        matchedLog,
+        hasServiceHistory,
+        maxKm,
+        maxMonths,
+        warnPct,
+        critPct,
+        baseOdo,
+        baseDate,
+        usedKm,
+        targetOdo,
+        hasKmIndicator,
+        kmWearPct,
+        remainingKm,
+        spanKm,
+        hasTimeIndicator,
+        timeWearPct,
+        targetDate,
+        elapsedDays,
+        remainingDays,
+        peakWearPct
+      } = item;
+
+      let kmSectionHtml = "";
+      if (hasKmIndicator && targetOdo !== null) {
+        const barWidthPct = Math.min(100, Math.max(4, Math.round(kmWearPct)));
+        const kmStyle = resolveWearSeverityStyles(
+          kmWearPct,
+          warnPct,
+          critPct,
+          hasServiceHistory
+        );
+
+        const kmStatusText =
           remainingKm < 0
             ? `Lewat ${formatNumber(Math.abs(remainingKm), 0)} km`
-            : `Sisa ${formatNumber(remainingKm, 0)} km`
-        }</span>`;
+            : `Sisa ${formatNumber(remainingKm, 0)} km`;
 
-        detailLineHtml = matchedLog
-          ? `<span class="text-slate-500 tabular-nums">Servis terakhir ${formatNumber(
-              baseOdo,
-              0
-            )} km • Target ${formatNumber(targetOdo, 0)} km</span>`
-          : `<span class="text-slate-500 tabular-nums">Terpakai ${formatNumber(
-              usedKm,
-              0
-            )} / ${formatNumber(intervalKm || spanKm, 0)} km • Target ${formatNumber(
-              targetOdo,
-              0
-            )} km</span>`;
+        const kmSubLine = matchedLog
+          ? `Servis ${formatNumber(baseOdo, 0)} km • Target ${formatNumber(targetOdo, 0)} km`
+          : `Target ${formatNumber(targetOdo, 0)} km`;
 
-        progressHtml = `
-          <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/70">
-            <div class="${barColor} h-full rounded-full transition-all" style="width: ${pct}%"></div>
+        kmSectionHtml = `
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+              <span class="${kmStyle.textColor} tabular-nums">Jarak: ${escapeHtml(kmStatusText)}</span>
+              <span class="text-[11px] text-slate-500 tabular-nums">${formatNumber(
+                usedKm,
+                0
+              )} / ${formatNumber(spanKm, 0)} km</span>
+            </div>
+            <div class="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/70">
+              <div class="${kmStyle.barColor} h-full rounded-full transition-all" style="width: ${barWidthPct}%"></div>
+            </div>
+            <p class="text-[11px] text-slate-400 tabular-nums break-words">${escapeHtml(kmSubLine)}</p>
           </div>
         `;
-      } else if (matchedLog) {
-        statusHtml = `<span class="text-slate-700 font-medium tabular-nums">Terakhir: ${formatNumber(
-          baseOdo,
-          0
-        )} km</span>`;
-        detailLineHtml = `<span class="text-slate-500 tabular-nums">${escapeHtml(
-          formatDateID(matchedLog.logged_at)
-        )} • Berjalan +${formatNumber(usedKm, 0)} km</span>`;
-      } else {
-        statusHtml = `<span class="text-slate-600 font-medium tabular-nums">Odo berjalan: ${formatNumber(
-          runningOdo,
-          0
-        )} km</span>`;
-        detailLineHtml = `<span class="text-slate-400">Belum ada interval baku</span>`;
       }
+
+      let timeSectionHtml = "";
+      if (hasTimeIndicator) {
+        const barWidthPct = Math.min(100, Math.max(4, Math.round(timeWearPct)));
+        const timeStyle = resolveWearSeverityStyles(
+          timeWearPct,
+          warnPct,
+          critPct,
+          hasServiceHistory
+        );
+
+        const timeStatusText =
+          remainingDays < 0
+            ? `Lewat ${formatDurationDaysID(Math.abs(remainingDays))}`
+            : remainingDays === 0
+              ? "Jatuh tempo hari ini"
+              : `Sisa ${formatDurationDaysID(remainingDays)}`;
+
+        const timeSubLine = matchedLog
+          ? `Servis ${formatDateID(baseDate)} • Target ${formatDateID(targetDate)}`
+          : `Mulai ${formatDateID(baseDate)} • Target ${formatDateID(targetDate)}`;
+
+        timeSectionHtml = `
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+              <span class="${timeStyle.textColor} tabular-nums">Waktu: ${escapeHtml(
+                timeStatusText
+              )}</span>
+              <span class="text-[11px] text-slate-500 tabular-nums">${escapeHtml(
+                formatDurationDaysID(elapsedDays)
+              )} / ${maxMonths} bln</span>
+            </div>
+            <div class="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/70">
+              <div class="${timeStyle.barColor} h-full rounded-full transition-all" style="width: ${barWidthPct}%"></div>
+            </div>
+            <p class="text-[11px] text-slate-400 tabular-nums break-words">${escapeHtml(
+              timeSubLine
+            )}</p>
+          </div>
+        `;
+      }
+
+      let fallbackHtml = "";
+      if (!hasKmIndicator && !hasTimeIndicator) {
+        fallbackHtml = matchedLog
+          ? `<div class="flex flex-wrap items-center justify-between gap-2 text-slate-600 tabular-nums">
+              <span class="font-medium">Terakhir: ${formatNumber(baseOdo, 0)} km</span>
+              <span class="text-[11px] text-slate-400">${escapeHtml(
+                formatDateID(matchedLog.logged_at)
+              )}</span>
+            </div>`
+          : `<div class="flex flex-wrap items-center justify-between gap-2 text-slate-500 tabular-nums">
+              <span>Odo berjalan: ${formatNumber(runningOdo, 0)} km</span>
+              <span class="text-[11px] text-slate-400">Tanpa batas baku</span>
+            </div>`;
+      }
+
+      // Wear percentage & limiting factor badge
+      let wearBadgeHtml = "";
+      if (peakWearPct >= 0) {
+        const roundedPeak = Math.round(peakWearPct);
+        const isCrit = peakWearPct >= critPct || peakWearPct >= 100;
+        const isWarn = peakWearPct >= warnPct;
+        const isTimeLimiting = timeWearPct > kmWearPct;
+
+        const badgeCls = isCrit
+          ? "bg-rose-100 text-rose-700"
+          : isWarn
+            ? "bg-amber-100 text-amber-800"
+            : "bg-slate-200/80 text-slate-700";
+
+        const badgeText = isWarn
+          ? `${roundedPeak}% • ${isTimeLimiting ? "Batas Waktu" : "Batas KM"}`
+          : `${roundedPeak}%`;
+
+        wearBadgeHtml = `<span class="rounded-md px-2 py-0.5 text-[10px] font-bold tabular-nums ${badgeCls}">${badgeText}</span>`;
+      }
+
+      /** @type {string[]} */
+      const intervalBadges = [];
+      if (maxKm > 0) intervalBadges.push(`${formatNumber(maxKm, 0)} km`);
+      if (maxMonths > 0) intervalBadges.push(`${maxMonths} bln`);
+      const intervalSummaryHtml = intervalBadges.length
+        ? `<p class="mt-1.5 text-[11px] font-medium text-slate-500 tabular-nums">Interval: Tiap ${escapeHtml(
+            intervalBadges.join(" • ")
+          )}</p>`
+        : "";
 
       const normalizedRuleType = String(rule.vehicle_type || "all").trim().toLowerCase();
       const typeInfo = VEHICLE_TYPE_BADGE[normalizedRuleType] || VEHICLE_TYPE_BADGE.all;
@@ -725,8 +1045,15 @@ function renderComponentRulesSection(currentOdometer) {
           </button>`
         : "";
 
+      const cardBorderCls =
+        peakWearPct >= 100 || peakWearPct >= critPct
+          ? "border-rose-200 bg-rose-50/30"
+          : peakWearPct >= warnPct
+            ? "border-amber-200 bg-amber-50/30"
+            : "border-slate-200 bg-slate-50/70";
+
       return `
-        <div class="flex min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+        <div class="flex min-w-0 flex-col justify-between rounded-xl border p-3.5 ${cardBorderCls}">
           <div class="min-w-0">
             <div class="flex items-start justify-between gap-2">
               <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
@@ -736,6 +1063,7 @@ function renderComponentRulesSection(currentOdometer) {
                 <span class="rounded-md bg-slate-200/80 px-2 py-0.5 text-[10px] font-bold tracking-wide text-slate-700 break-all">
                   ${escapeHtml(rule.badge_label)}
                 </span>
+                ${wearBadgeHtml}
               </div>
               ${quickActionHtml}
             </div>
@@ -747,23 +1075,12 @@ function renderComponentRulesSection(currentOdometer) {
                   )}</p>`
                 : ""
             }
+            ${intervalSummaryHtml}
           </div>
-          <div class="mt-3 border-t border-slate-200/70 pt-2 text-xs">
-            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-              ${statusHtml}
-              ${
-                intervalKm
-                  ? `<span class="text-[11px] text-slate-400 tabular-nums">Tiap ${formatNumber(
-                      intervalKm,
-                      0
-                    )} km</span>`
-                  : ""
-              }
-            </div>
-            <div class="mt-0.5 text-[11px] break-words">
-              ${detailLineHtml}
-            </div>
-            ${progressHtml}
+          <div class="mt-3 space-y-2.5 border-t border-slate-200/70 pt-2.5 text-xs">
+            ${kmSectionHtml}
+            ${timeSectionHtml}
+            ${fallbackHtml}
           </div>
         </div>
       `;
@@ -1351,6 +1668,7 @@ function bindDashboardEvents() {
   });
 
   qs("#maint-odometer")?.addEventListener("input", updateMaintIntervalHint);
+  qs("#maint-date")?.addEventListener("change", updateMaintIntervalHint);
 
   qs("#btn-apply-maint-interval")?.addEventListener("click", () => {
     const hintBox = /** @type {HTMLElement | null} */ (qs("#maint-interval-hint"));
