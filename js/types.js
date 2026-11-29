@@ -57,6 +57,7 @@
 /**
  * @typedef {Object} VehicleComponentRule
  * @property {string} id
+ * @property {"all" | "matic" | "bebek" | string} vehicle_type
  * @property {string} category_name
  * @property {string} badge_label
  * @property {string | null} [description]

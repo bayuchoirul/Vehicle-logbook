@@ -213,7 +213,7 @@ export async function deleteMaintenanceLog(logId) {
 
 /**
  * Fetches component maintenance rules from public.vehicle_component_rules.
- * Normalizes interval column names (default_max_km / interval_km / recommended_interval_km).
+ * Normalizes vehicle_type ('all' | 'matic' | 'bebek') and interval column names.
  *
  * @returns {Promise<import("../types.js").VehicleComponentRule[]>}
  */
@@ -237,8 +237,12 @@ export async function listVehicleComponentRules() {
         ? Number(rawInterval)
         : null;
 
+    const rawType = String(row.vehicle_type || "all").trim().toLowerCase();
+    const vehicleType = rawType === "matic" || rawType === "bebek" ? rawType : "all";
+
     return {
       id: row.id,
+      vehicle_type: vehicleType,
       category_name: String(row.category_name || "").trim(),
       badge_label: String(row.badge_label || "OTHER").trim().toUpperCase(),
       description: row.description ? String(row.description).trim() : null,

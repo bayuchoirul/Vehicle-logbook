@@ -41,6 +41,8 @@ const STORAGE_VEHICLE_KEY = "vehicle_logbook_active_vehicle_id";
 const BADGE_LABELS_ID = {
   ENGINE: "Mesin (Engine)",
   CVT: "Transmisi CVT",
+  DRIVETRAIN: "Penggerak & Rantai",
+  CLUTCH: "Kopling",
   BRAKES: "Sistem Rem",
   TIRES: "Ban & Roda",
   SUSPENSION: "Suspensi",
@@ -52,6 +54,71 @@ const BADGE_LABELS_ID = {
   STEERING: "Kemudi / Komstir"
 };
 
+const VEHICLE_TYPE_BADGE = {
+  matic: { label: "MATIC", cls: "bg-sky-100 text-sky-800" },
+  bebek: { label: "BEBEK", cls: "bg-amber-100 text-amber-800" },
+  all: { label: "UMUM", cls: "bg-slate-200/80 text-slate-700" }
+};
+
+const MATIC_KEYWORDS = [
+  "vario",
+  "beat",
+  "scoopy",
+  "genio",
+  "pcx",
+  "adv",
+  "stylo",
+  "forza",
+  "spacy",
+  "mio",
+  "nmax",
+  "aerox",
+  "lexi",
+  "fazzio",
+  "filano",
+  "freego",
+  "gear",
+  "fino",
+  "soul",
+  "xeon",
+  "xride",
+  "nex",
+  "address",
+  "burgman",
+  "avenis",
+  "vespa",
+  "matic",
+  "skutik"
+];
+
+const BEBEK_KEYWORDS = [
+  "supra",
+  "revo",
+  "blade",
+  "kharisma",
+  "karisma",
+  "kirana",
+  "astrea",
+  "grand",
+  "legenda",
+  "sonic",
+  "gtr",
+  "jupiter",
+  "vega",
+  "mx",
+  "force",
+  "f1zr",
+  "fiz",
+  "crypton",
+  "smash",
+  "shogun",
+  "satria",
+  "arashi",
+  "axelo",
+  "bebek",
+  "cub"
+];
+
 const state = {
   isAdmin: false,
   /** @type {import("../types.js").Vehicle[]} */
@@ -61,6 +128,7 @@ const state = {
   fuelPrices: [],
   /** @type {import("../types.js").VehicleComponentRule[]} */
   componentRules: [],
+  selectedVehicleTypeFilter: "AUTO",
   selectedBadgeFilter: "ALL",
   /** @type {import("../types.js").FuelLog[]} */
   fuelLogs: [],
@@ -70,6 +138,38 @@ const state = {
 
 function getActiveVehicle() {
   return state.vehicles.find((v) => v.id === state.activeVehicleId) || null;
+}
+
+/**
+ * Infers whether a vehicle is 'matic', 'bebek', or 'all' from its name/brand_model.
+ *
+ * @param {import("../types.js").Vehicle | null} vehicle
+ * @returns {"matic" | "bebek" | "all"}
+ */
+function detectVehicleType(vehicle) {
+  if (!vehicle) return "all";
+  const text = `${vehicle.name || ""} ${vehicle.brand_model || ""}`.toLowerCase();
+  if (MATIC_KEYWORDS.some((kw) => text.includes(kw))) return "matic";
+  if (BEBEK_KEYWORDS.some((kw) => text.includes(kw))) return "bebek";
+  return "all";
+}
+
+/**
+ * Returns rules filtered by active vehicle type ('matic' | 'bebek' | 'ALL').
+ *
+ * @returns {import("../types.js").VehicleComponentRule[]}
+ */
+function getRulesForActiveVehicleType() {
+  const mode = state.selectedVehicleTypeFilter;
+  if (mode === "ALL") return state.componentRules;
+
+  const targetType = mode === "AUTO" ? detectVehicleType(getActiveVehicle()) : mode;
+  if (targetType === "matic" || targetType === "bebek") {
+    return state.componentRules.filter(
+      (r) => r.vehicle_type === "all" || r.vehicle_type === targetType
+    );
+  }
+  return state.componentRules;
 }
 
 function getTodayIsoDate() {
@@ -90,7 +190,7 @@ function mapRuleToCategoryKey(badgeLabel, categoryName) {
   const name = String(categoryName || "").toLowerCase();
 
   if (name.includes("oli mesin") || name.includes("oli gardan")) return "oil_change";
-  if (badge === "CVT") return "cvt_belt";
+  if (badge === "CVT" || badge === "DRIVETRAIN" || badge === "CLUTCH") return "cvt_belt";
   if (badge === "TIRES") return "tires";
   if (badge === "BRAKES") return "brakes";
   if (badge === "ELECTRICAL" || badge === "IGNITION") return "battery";
@@ -194,7 +294,7 @@ function renderFuelSelectOptions(selectEl, selectedProductName) {
 }
 
 /**
- * Populates the maintenance modal category dropdown using vehicle_component_rules if available.
+ * Populates the maintenance modal category dropdown using rules matching the active vehicle type.
  *
  * @param {string} [preselectedRuleId]
  */
@@ -202,7 +302,9 @@ function renderMaintCategoryOptions(preselectedRuleId) {
   const select = /** @type {HTMLSelectElement | null} */ (qs("#maint-category"));
   if (!select) return;
 
-  if (!state.componentRules.length) {
+  const applicableRules = getRulesForActiveVehicleType();
+
+  if (!applicableRules.length) {
     select.innerHTML = Object.entries(MAINTENANCE_CATEGORIES)
       .map(([val, label]) => `<option value="${escapeHtml(val)}">${escapeHtml(label)}</option>`)
       .join("");
@@ -211,7 +313,7 @@ function renderMaintCategoryOptions(preselectedRuleId) {
 
   /** @type {Map<string, import("../types.js").VehicleComponentRule[]>} */
   const byBadge = new Map();
-  for (const rule of state.componentRules) {
+  for (const rule of applicableRules) {
     const list = byBadge.get(rule.badge_label) || [];
     list.push(rule);
     byBadge.set(rule.badge_label, list);
@@ -319,7 +421,10 @@ function renderVehicleSelector() {
 
   const active = getActiveVehicle();
   if (metaBadge && active) {
-    metaBadge.textContent = `${active.fuel_type || "Pertamax"} • Tangki ${formatLiters(
+    const detected = detectVehicleType(active);
+    const typeLabel =
+      detected === "matic" ? "Matic" : detected === "bebek" ? "Bebek" : "Motor";
+    metaBadge.textContent = `${typeLabel} • ${active.fuel_type || "Pertamax"} • Tangki ${formatLiters(
       active.tank_capacity_liters ?? 3.7
     )}`;
   }
@@ -397,6 +502,7 @@ function renderDashboard() {
   renderEfficiencyTrend(vehicle, telemetry);
   renderFuelBrandBreakdown();
   renderRecentActivity();
+  renderComponentBadgeFilter();
   renderComponentRulesSection(telemetry.currentOdometer);
 }
 
@@ -404,9 +510,15 @@ function renderComponentBadgeFilter() {
   const select = /** @type {HTMLSelectElement | null} */ (qs("#component-badge-filter"));
   if (!select) return;
 
-  const badges = [...new Set(state.componentRules.map((r) => r.badge_label))];
+  const typeFilteredRules = getRulesForActiveVehicleType();
+  const badges = [...new Set(typeFilteredRules.map((r) => r.badge_label))];
+
+  if (state.selectedBadgeFilter !== "ALL" && !badges.includes(state.selectedBadgeFilter)) {
+    state.selectedBadgeFilter = "ALL";
+  }
+
   select.innerHTML = [
-    `<option value="ALL">Semua Grup (${state.componentRules.length})</option>`,
+    `<option value="ALL">Semua Grup (${typeFilteredRules.length})</option>`,
     ...badges.map((badge) => {
       const label = BADGE_LABELS_ID[badge] || badge;
       const selected = state.selectedBadgeFilter === badge ? "selected" : "";
@@ -417,7 +529,7 @@ function renderComponentBadgeFilter() {
 
 /**
  * Renders component rules from Supabase public.vehicle_component_rules
- * calibrated against the vehicle's current running odometer & maintenance_logs.
+ * calibrated against the vehicle's type (matic/bebek), running odometer & maintenance_logs.
  *
  * @param {number} currentOdometer
  */
@@ -431,14 +543,29 @@ function renderComponentRulesSection(currentOdometer) {
   const initialOdo = Number(vehicle?.initial_odometer_km ?? 0);
   const runningOdo = Math.max(Number(currentOdometer) || 0, initialOdo);
 
+  const effectiveType =
+    state.selectedVehicleTypeFilter === "AUTO"
+      ? detectVehicleType(vehicle)
+      : state.selectedVehicleTypeFilter;
+  const typeLabelText =
+    effectiveType === "matic"
+      ? "Motor Matic"
+      : effectiveType === "bebek"
+        ? "Motor Bebek"
+        : "Semua Motor";
+
   if (subtitleEl) {
-    subtitleEl.innerHTML = `Disesuaikan dengan odometer berjalan: <strong class="text-slate-700">${formatNumber(
+    subtitleEl.innerHTML = `Mode: <strong class="text-slate-700">${escapeHtml(
+      typeLabelText
+    )}</strong> • Odometer berjalan: <strong class="text-slate-700">${formatNumber(
       runningOdo,
       0
     )} km</strong>`;
   }
 
-  if (!state.componentRules.length) {
+  const byType = getRulesForActiveVehicleType();
+
+  if (!byType.length) {
     if (countBadge) countBadge.textContent = "0 item";
     grid.innerHTML = `<p class="col-span-full text-sm text-slate-500">Belum ada data di tabel <code>vehicle_component_rules</code>.</p>`;
     return;
@@ -446,8 +573,8 @@ function renderComponentRulesSection(currentOdometer) {
 
   const filtered =
     state.selectedBadgeFilter === "ALL"
-      ? state.componentRules
-      : state.componentRules.filter((r) => r.badge_label === state.selectedBadgeFilter);
+      ? byType
+      : byType.filter((r) => r.badge_label === state.selectedBadgeFilter);
 
   if (countBadge) {
     countBadge.textContent = `${filtered.length} komponen`;
@@ -458,7 +585,6 @@ function renderComponentRulesSection(currentOdometer) {
       const nameLower = rule.category_name.toLowerCase();
       const shortName = nameLower.split("(")[0].trim();
 
-      // Cari log servis terakhir yang cocok dengan nama komponen ini
       const matchedLog = [...state.maintenanceLogs]
         .sort((a, b) => Number(b.odometer_km) - Number(a.odometer_km))
         .find((m) => {
@@ -544,6 +670,8 @@ function renderComponentRulesSection(currentOdometer) {
         detailLineHtml = `<span class="text-slate-400">Belum ada interval baku</span>`;
       }
 
+      const typeInfo = VEHICLE_TYPE_BADGE[rule.vehicle_type] || VEHICLE_TYPE_BADGE.all;
+
       const quickActionHtml = state.isAdmin
         ? `<button
             type="button"
@@ -558,9 +686,14 @@ function renderComponentRulesSection(currentOdometer) {
         <div class="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
           <div>
             <div class="flex items-start justify-between gap-2">
-              <span class="rounded-md bg-slate-200/80 px-2 py-0.5 text-[10px] font-bold tracking-wide text-slate-700">
-                ${escapeHtml(rule.badge_label)}
-              </span>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="rounded-md px-2 py-0.5 text-[10px] font-bold tracking-wide ${typeInfo.cls}">
+                  ${escapeHtml(typeInfo.label)}
+                </span>
+                <span class="rounded-md bg-slate-200/80 px-2 py-0.5 text-[10px] font-bold tracking-wide text-slate-700">
+                  ${escapeHtml(rule.badge_label)}
+                </span>
+              </div>
               ${quickActionHtml}
             </div>
             <p class="mt-2 text-sm font-bold text-slate-900">${escapeHtml(rule.category_name)}</p>
@@ -962,6 +1095,19 @@ function bindDashboardEvents() {
     state.activeVehicleId = select.value;
     renderVehicleSelector();
     await loadActiveVehicleData();
+  });
+
+  qs("#component-vehicle-type-filter")?.addEventListener("change", (event) => {
+    const select = /** @type {HTMLSelectElement} */ (event.target);
+    state.selectedVehicleTypeFilter = select.value || "AUTO";
+    renderComponentBadgeFilter();
+    const vehicle = getActiveVehicle();
+    const telemetry = summarizeVehicleTelemetry(
+      vehicle,
+      state.fuelLogs,
+      state.maintenanceLogs
+    );
+    renderComponentRulesSection(telemetry.currentOdometer);
   });
 
   qs("#component-badge-filter")?.addEventListener("change", (event) => {
@@ -1516,8 +1662,6 @@ async function initDashboard() {
     state.vehicles = vehicles;
     state.fuelPrices = fuelPrices;
     state.componentRules = componentRules;
-
-    renderComponentBadgeFilter();
 
     const savedId = localStorage.getItem(STORAGE_VEHICLE_KEY) || "";
     if (savedId && state.vehicles.some((v) => v.id === savedId)) {
