@@ -62,14 +62,14 @@ export const SUPABASE_CONFIG = Object.freeze({
 });
 `;
 
-const outputTargets = [
-  path.join(rootDir, "js", "config.js"),
-  path.join(rootDir, "js", "services", "config.js")
-];
+const targetFile = path.join(rootDir, "js", "config.js");
+fs.mkdirSync(path.dirname(targetFile), { recursive: true });
+fs.writeFileSync(targetFile, content, "utf8");
 
-for (const targetFile of outputTargets) {
-  fs.mkdirSync(path.dirname(targetFile), { recursive: true });
-  fs.writeFileSync(targetFile, content, "utf8");
+// Remove legacy duplicate config file if it still exists
+const legacyFile = path.join(rootDir, "js", "services", "config.js");
+if (fs.existsSync(legacyFile)) {
+  fs.rmSync(legacyFile, { force: true });
 }
 
 if (!supabaseUrl || !supabaseAnonKey) {
@@ -77,5 +77,5 @@ if (!supabaseUrl || !supabaseAnonKey) {
     "[build-config] Warning: SUPABASE_URL atau SUPABASE_ANON_KEY kosong. Pastikan sudah diisi di Vercel Environment Variables."
   );
 } else {
-  console.log("[build-config] Generated js/config.js and js/services/config.js successfully.");
+  console.log("[build-config] Generated js/config.js successfully.");
 }

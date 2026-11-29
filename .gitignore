@@ -1,22 +1,8 @@
-# Dependencies
 node_modules/
-js/config.js
 .env
-.env.local
-.DS_Store
-
-# Environment & generated secrets
-.env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 js/config.js
-
-# OS & Editor
+.vercel/
 .DS_Store
 Thumbs.db
-.vscode/*
-!.vscode/settings.json
-.idea/
-
-# Logs
-npm-debug.log*

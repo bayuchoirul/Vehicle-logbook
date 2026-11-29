@@ -1,22 +1,30 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
-import { SUPABASE_CONFIG } from "./config.js";
+// @ts-ignore — Browser ESM CDN import
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { SUPABASE_CONFIG } from "../config.js";
 
-/** @type {import("https://esm.sh/@supabase/supabase-js@2.49.1").SupabaseClient | null} */
-let clientInstance = null;
+/** @type {any} */
+let supabaseInstance = null;
 
+/**
+ * Returns a singleton Supabase browser client configured from js/config.js.
+ *
+ * @returns {any}
+ */
 export function getSupabaseClient() {
-  if (clientInstance) return clientInstance;
+  if (supabaseInstance) return supabaseInstance;
 
-  const url = String(SUPABASE_CONFIG?.url || "").trim();
-  const anonKey = String(SUPABASE_CONFIG?.anonKey || "").trim();
+  const url = String(SUPABASE_CONFIG?.url || SUPABASE_CONFIG?.SUPABASE_URL || "").trim();
+  const anonKey = String(
+    SUPABASE_CONFIG?.anonKey || SUPABASE_CONFIG?.SUPABASE_ANON_KEY || ""
+  ).trim();
 
   if (!url || !anonKey) {
     throw new Error(
-      "Konfigurasi Supabase belum tersedia. Pastikan SUPABASE_URL dan SUPABASE_ANON_KEY diatur di Vercel Environment Variables."
+      "Konfigurasi Supabase belum lengkap. Pastikan SUPABASE_URL dan SUPABASE_ANON_KEY sudah diatur."
     );
   }
 
-  clientInstance = createClient(url, anonKey, {
+  supabaseInstance = createClient(url, anonKey, {
     auth: {
       persistSession: true,
       autoRefreshToken: true,
@@ -24,5 +32,5 @@ export function getSupabaseClient() {
     }
   });
 
-  return clientInstance;
+  return supabaseInstance;
 }
