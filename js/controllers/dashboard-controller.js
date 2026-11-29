@@ -47,6 +47,7 @@ import {
  */
 
 const STORAGE_VEHICLE_KEY = "vehicle_logbook_active_vehicle_id";
+const IDLE_DAYS_NOTICE_THRESHOLD = 14;
 
 const BADGE_LABELS_ID = {
   ENGINE: "Mesin (Engine)",
@@ -631,7 +632,8 @@ function renderDashboard() {
   const telemetry = summarizeVehicleTelemetry(
     vehicle,
     state.fuelLogs,
-    state.maintenanceLogs
+    state.maintenanceLogs,
+    getTodayIsoDate()
   );
 
   const elOdo = qs("#kpi-odometer");
@@ -644,7 +646,28 @@ function renderDashboard() {
   const elMaintCost = qs("#kpi-maint-cost");
 
   if (elOdo) elOdo.textContent = `${formatNumber(telemetry.currentOdometer, 0)} km`;
-  if (elDist) elDist.textContent = `Jarak tercatat: ${formatNumber(telemetry.trackedDistance, 0)} km`;
+  if (elDist) {
+    /** @type {string[]} */
+    const rhythmParts = [`Jarak tercatat: ${formatNumber(telemetry.trackedDistance, 0)} km`];
+    if (telemetry.avgKmPerMonth !== null) {
+      rhythmParts.push(`~${formatNumber(telemetry.avgKmPerMonth, 0)} km/bln`);
+    }
+    if (telemetry.avgKmPerFill !== null) {
+      rhythmParts.push(`~${formatNumber(telemetry.avgKmPerFill, 0)} km/isi`);
+    }
+
+    const idleBadgeHtml =
+      telemetry.daysSinceLastLog !== null && telemetry.daysSinceLastLog >= IDLE_DAYS_NOTICE_THRESHOLD
+        ? ` <span class="mt-1 inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Diam ${formatNumber(
+            telemetry.daysSinceLastLog,
+            0
+          )} hari</span>`
+        : "";
+
+    elDist.innerHTML = `<span class="tabular-nums">${escapeHtml(
+      rhythmParts.join(" • ")
+    )}</span>${idleBadgeHtml}`;
+  }
 
   if (elAvgKmpl) {
     elAvgKmpl.textContent =
@@ -683,9 +706,19 @@ function renderDashboard() {
   if (elMaintCost) {
     const row2 = elMaintCost.parentElement;
     if (row2) {
-      row2.innerHTML = `Total Gabungan: <strong id="kpi-maint-cost" class="text-slate-900 tabular-nums">${escapeHtml(
+      const maintPerKmText =
+        telemetry.maintCostPerKm !== null
+          ? `${formatIDR(telemetry.maintCostPerKm)} / km`
+          : "Rp — / km";
+      const totalPerKmText =
+        telemetry.totalCostPerKm !== null
+          ? ` (${formatIDR(telemetry.totalCostPerKm)} / km)`
+          : "";
+      row2.innerHTML = `<span class="tabular-nums">${escapeHtml(
+        maintPerKmText
+      )} • Total: <strong id="kpi-maint-cost" class="text-slate-900 tabular-nums">${escapeHtml(
         formatIDR(telemetry.totalSpend)
-      )}</strong>`;
+      )}</strong>${escapeHtml(totalPerKmText)}</span>`;
     }
   }
 
@@ -694,10 +727,118 @@ function renderDashboard() {
   );
   renderMonthlyChart(summarizeMonthlySpend(state.fuelLogs, state.maintenanceLogs, 6));
   renderEfficiencyTrend(vehicle, telemetry);
+  renderOperationalCostBreakdown(telemetry);
   renderFuelBrandBreakdown();
   renderRecentActivity();
   renderComponentBadgeFilter();
   renderComponentRulesSection(telemetry.currentOdometer);
+}
+
+/**
+ * Renders the Operational Cost Breakdown card (BBM Rp/km vs Servis Rp/km vs Total Rp/km)
+ * alongside share proportions, attaching automatically if the container is not yet in HTML.
+ *
+ * @param {import("../types.js").VehicleTelemetrySummary} telemetry
+ */
+function renderOperationalCostBreakdown(telemetry) {
+  let container = qs("#operational-cost-breakdown");
+
+  if (!container) {
+    const fuelBrandList = qs("#fuel-brand-breakdown");
+    const anchorCard = fuelBrandList?.closest(".rounded-2xl");
+    if (!anchorCard || !anchorCard.parentElement) return;
+
+    const section = document.createElement("section");
+    section.id = "operational-cost-card";
+    section.className = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
+    section.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Rincian Biaya Operasional (Rp/km)</h2>
+          <p class="text-xs text-slate-500">Perbandingan biaya jalan BBM vs perawatan per kilometer</p>
+        </div>
+        <span id="operational-cost-rhythm-badge" class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 tabular-nums"></span>
+      </div>
+      <div id="operational-cost-breakdown" class="mt-4 space-y-4"></div>
+    `;
+    anchorCard.parentElement.insertBefore(section, anchorCard);
+    container = qs("#operational-cost-breakdown");
+  }
+
+  if (!container) return;
+
+  const rhythmBadge = qs("#operational-cost-rhythm-badge");
+  if (rhythmBadge) {
+    /** @type {string[]} */
+    const badges = [];
+    if (telemetry.avgKmPerMonth !== null) {
+      badges.push(`~${formatNumber(telemetry.avgKmPerMonth, 0)} km/bln`);
+    }
+    if (telemetry.avgKmPerFill !== null) {
+      badges.push(`~${formatNumber(telemetry.avgKmPerFill, 0)} km/isi`);
+    }
+    rhythmBadge.textContent = badges.length ? badges.join(" • ") : "Menunggu data jarak";
+  }
+
+  const hasSpend = telemetry.totalSpend > 0;
+  const fuelPctRounded = Math.round(telemetry.fuelSharePct);
+  const maintPctRounded = hasSpend ? Math.max(0, 100 - fuelPctRounded) : 0;
+
+  const fuelPerKmDisplay =
+    telemetry.fuelCostPerKm !== null ? `${formatIDR(telemetry.fuelCostPerKm)} / km` : "—";
+  const maintPerKmDisplay =
+    telemetry.maintCostPerKm !== null ? `${formatIDR(telemetry.maintCostPerKm)} / km` : "—";
+  const totalPerKmDisplay =
+    telemetry.totalCostPerKm !== null ? `${formatIDR(telemetry.totalCostPerKm)} / km` : "—";
+
+  const barHtml = hasSpend
+    ? `
+      <div class="space-y-1.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
+          <span class="text-sky-700 tabular-nums">BBM ${fuelPctRounded}% (${escapeHtml(
+            formatIDR(telemetry.totalFuelCost)
+          )})</span>
+          <span class="text-amber-700 tabular-nums">Servis ${maintPctRounded}% (${escapeHtml(
+            formatIDR(telemetry.totalMaintenanceCost)
+          )})</span>
+        </div>
+        <div class="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+          <div class="bg-sky-500 transition-all" style="width: ${fuelPctRounded}%" title="Proporsi BBM: ${fuelPctRounded}%"></div>
+          <div class="bg-amber-500 transition-all" style="width: ${maintPctRounded}%" title="Proporsi Servis: ${maintPctRounded}%"></div>
+        </div>
+      </div>
+    `
+    : `<p class="text-xs text-slate-500">Belum ada pengeluaran BBM atau servis yang tercatat.</p>`;
+
+  container.innerHTML = `
+    ${barHtml}
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+        <p class="text-xs font-medium text-slate-500">BBM per km</p>
+        <p class="mt-1 text-base font-bold text-sky-700 tabular-nums">${escapeHtml(
+          fuelPerKmDisplay
+        )}</p>
+        <p class="mt-0.5 text-[11px] text-slate-500 tabular-nums">${fuelPctRounded}% dari total biaya</p>
+      </div>
+      <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+        <p class="text-xs font-medium text-slate-500">Servis per km</p>
+        <p class="mt-1 text-base font-bold text-amber-700 tabular-nums">${escapeHtml(
+          maintPerKmDisplay
+        )}</p>
+        <p class="mt-0.5 text-[11px] text-slate-500 tabular-nums">${maintPctRounded}% dari total biaya</p>
+      </div>
+      <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+        <p class="text-xs font-medium text-slate-500">Total Biaya Jalan</p>
+        <p class="mt-1 text-base font-bold text-slate-900 tabular-nums">${escapeHtml(
+          totalPerKmDisplay
+        )}</p>
+        <p class="mt-0.5 text-[11px] text-slate-500 tabular-nums">Jarak ${formatNumber(
+          telemetry.trackedDistance,
+          0
+        )} km</p>
+      </div>
+    </div>
+  `;
 }
 
 function renderComponentBadgeFilter() {
@@ -872,7 +1013,6 @@ function renderComponentRulesSection(currentOdometer) {
     };
   });
 
-  // Sort automatically from highest wear percentage (km or months) to lowest
   evaluatedRules.sort((a, b) => {
     const peakDiff = b.peakWearPct - a.peakWearPct;
     if (Math.abs(peakDiff) > 0.001) return peakDiff;
@@ -1001,7 +1141,6 @@ function renderComponentRulesSection(currentOdometer) {
             </div>`;
       }
 
-      // Wear percentage & limiting factor badge
       let wearBadgeHtml = "";
       if (peakWearPct >= 0) {
         const roundedPeak = Math.round(peakWearPct);
@@ -1409,7 +1548,8 @@ function openMaintModalWithRule(preselectedRuleId) {
   const telemetry = summarizeVehicleTelemetry(
     active,
     state.fuelLogs,
-    state.maintenanceLogs
+    state.maintenanceLogs,
+    getTodayIsoDate()
   );
 
   renderMaintCategoryOptions(preselectedRuleId);
@@ -1477,7 +1617,8 @@ function bindDashboardEvents() {
     const telemetry = summarizeVehicleTelemetry(
       vehicle,
       state.fuelLogs,
-      state.maintenanceLogs
+      state.maintenanceLogs,
+      getTodayIsoDate()
     );
     renderComponentRulesSection(telemetry.currentOdometer);
   });
@@ -1489,7 +1630,8 @@ function bindDashboardEvents() {
     const telemetry = summarizeVehicleTelemetry(
       vehicle,
       state.fuelLogs,
-      state.maintenanceLogs
+      state.maintenanceLogs,
+      getTodayIsoDate()
     );
     renderComponentRulesSection(telemetry.currentOdometer);
   });
@@ -1537,7 +1679,8 @@ function bindDashboardEvents() {
     const telemetry = summarizeVehicleTelemetry(
       vehicle,
       state.fuelLogs,
-      state.maintenanceLogs
+      state.maintenanceLogs,
+      getTodayIsoDate()
     );
 
     /** @type {HTMLInputElement | null} */ (qs("#edit-vehicle-name")).value = vehicle.name || "";
@@ -1590,7 +1733,8 @@ function bindDashboardEvents() {
     const telemetry = summarizeVehicleTelemetry(
       active,
       state.fuelLogs,
-      state.maintenanceLogs
+      state.maintenanceLogs,
+      getTodayIsoDate()
     );
 
     const dateInput = /** @type {HTMLInputElement | null} */ (qs("#fuel-date"));
@@ -1776,7 +1920,8 @@ function bindDashboardEvents() {
         const telemetry = summarizeVehicleTelemetry(
           updatedVehicle,
           state.fuelLogs,
-          state.maintenanceLogs
+          state.maintenanceLogs,
+          getTodayIsoDate()
         );
         const label =
           kind === "plate"
@@ -1877,7 +2022,8 @@ function bindDashboardEvents() {
       const telemetryBefore = summarizeVehicleTelemetry(
         vehicle,
         state.fuelLogs,
-        state.maintenanceLogs
+        state.maintenanceLogs,
+        getTodayIsoDate()
       );
 
       const initialOdoRaw = String(formData.get("initial_odometer_km") || "").trim();

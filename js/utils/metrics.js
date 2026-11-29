@@ -1,28 +1,79 @@
-/**
- * Domain calculations, formatting, and telemetry helpers for Vehicle Logbook.
- */
+export const DEFAULT_SERVICE_INTERVALS_KM = {
+  oil_change: 2500,
+  cvt_belt: 24000,
+  tires: 18000,
+  brakes: 12000,
+  battery: 24000,
+  tune_up: 8000,
+  other: 10000
+};
 
 export const MAINTENANCE_CATEGORIES = {
   oil_change: "Ganti Oli Mesin / Gardan",
   cvt_belt: "Servis CVT / V-Belt / Roller",
-  tires: "Ban & Tekanan Angin",
-  brakes: "Kampas & Minyak Rem",
+  tires: "Ban & Roda",
+  brakes: "Sistem Rem (Kampas / Minyak)",
   battery: "Aki & Kelistrikan",
-  tune_up: "Tune Up & Injeksi",
-  other: "Lainnya"
+  tune_up: "Tune Up / Filter Udara / Busi",
+  other: "Lainnya / Pajak / STNK"
 };
 
+const MONTHS_SHORT_ID = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "Mei",
+  "Jun",
+  "Jul",
+  "Agu",
+  "Sep",
+  "Okt",
+  "Nov",
+  "Des"
+];
+
+function getLocalTodayIso() {
+  const now = new Date();
+  const offsetMs = now.getTimezoneOffset() * 60000;
+  return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
+}
+
 /**
- * @type {Record<string, number>}
+ * @param {string} fromIso
+ * @param {string} toIso
+ * @returns {number}
  */
-export const DEFAULT_SERVICE_INTERVALS_KM = {
-  oil_change: 2000,
-  cvt_belt: 8000,
-  tires: 15000,
-  brakes: 10000,
-  battery: 20000,
-  tune_up: 4000
-};
+function diffCalendarDaysIso(fromIso, toIso) {
+  const m1 = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(fromIso || ""));
+  const m2 = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(toIso || ""));
+  if (!m1 || !m2) return 0;
+
+  const utc1 = Date.UTC(Number(m1[1]), Number(m1[2]) - 1, Number(m1[3]));
+  const utc2 = Date.UTC(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3]));
+  return Math.round((utc2 - utc1) / 86400000);
+}
+
+/**
+ * @param {string} isoDate
+ * @param {number} years
+ * @returns {string}
+ */
+function addYearsToIsoDate(isoDate, years) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(isoDate || ""));
+  if (!match) return getLocalTodayIso();
+
+  const targetYear = Number(match[1]) + Math.round(years);
+  const monthIndex = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const maxDay = new Date(Date.UTC(targetYear, monthIndex + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(day, maxDay);
+
+  return `${targetYear}-${String(monthIndex + 1).padStart(2, "0")}-${String(clampedDay).padStart(
+    2,
+    "0"
+  )}`;
+}
 
 /**
  * @param {number} amount
@@ -30,26 +81,24 @@ export const DEFAULT_SERVICE_INTERVALS_KM = {
  */
 export function formatIDR(amount) {
   const num = Number(amount);
-  if (!Number.isFinite(num)) return "Rp 0";
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0
-  }).format(Math.round(num));
+  if (!Number.isFinite(num) || num === 0) return "Rp 0";
+  const rounded = Math.round(num);
+  const absFormatted = Math.abs(rounded).toLocaleString("id-ID");
+  return rounded < 0 ? `-Rp ${absFormatted}` : `Rp ${absFormatted}`;
 }
 
 /**
  * @param {number} value
- * @param {number} [decimals=1]
+ * @param {number} [decimals=0]
  * @returns {string}
  */
-export function formatNumber(value, decimals = 1) {
+export function formatNumber(value, decimals = 0) {
   const num = Number(value);
-  if (!Number.isFinite(num)) return "—";
-  return new Intl.NumberFormat("id-ID", {
+  if (!Number.isFinite(num)) return "0";
+  return num.toLocaleString("id-ID", {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals
-  }).format(num);
+  });
 }
 
 /**
@@ -57,24 +106,21 @@ export function formatNumber(value, decimals = 1) {
  * @returns {string}
  */
 export function formatLiters(liters) {
-  const num = Number(liters);
-  if (!Number.isFinite(num) || num < 0) return "0,00 L";
-  return `${formatNumber(num, 2)} L`;
+  return `${formatNumber(liters, 2)} L`;
 }
 
 /**
- * @param {string} isoDate
+ * @param {string | null | undefined} isoDate
  * @returns {string}
  */
 export function formatDateID(isoDate) {
-  if (!isoDate) return "—";
-  const parsed = new Date(`${String(isoDate).slice(0, 10)}T00:00:00`);
-  if (Number.isNaN(parsed.getTime())) return String(isoDate);
-  return new Intl.DateTimeFormat("id-ID", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric"
-  }).format(parsed);
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(isoDate || ""));
+  if (!match) return String(isoDate || "—");
+  const year = match[1];
+  const monthIdx = Number(match[2]) - 1;
+  const day = match[3];
+  const monthLabel = MONTHS_SHORT_ID[monthIdx] || match[2];
+  return `${day} ${monthLabel} ${year}`;
 }
 
 /**
@@ -88,222 +134,219 @@ export function calculateLitersFromCost(totalCost, pricePerLiter) {
   if (!Number.isFinite(cost) || !Number.isFinite(price) || cost <= 0 || price <= 0) {
     return 0;
   }
-  return Math.round((cost / price) * 1000) / 1000;
+  return Number((cost / price).toFixed(3));
 }
 
 /**
- * @param {import("../types.js").FuelLog[]} fuelLogs
- * @returns {Array<{id: string, logged_at: string, odometer_km: number, distance_km: number, liters_used: number, km_per_liter: number}>}
+ * @param {string | null | undefined} currentDueDate
+ * @param {"tax" | "plate"} [kind="tax"]
+ * @param {string} [referenceDateIso]
+ * @returns {string}
  */
-export function calculateFuelEfficiencySeries(fuelLogs) {
-  if (!Array.isArray(fuelLogs) || fuelLogs.length < 2) return [];
+export function calculateNextTaxDueDate(currentDueDate, kind = "tax", referenceDateIso) {
+  const stepYears = kind === "plate" ? 5 : 1;
+  const refIso = /^\d{4}-\d{2}-\d{2}/.test(String(referenceDateIso || ""))
+    ? String(referenceDateIso).slice(0, 10)
+    : getLocalTodayIso();
 
-  const sorted = [...fuelLogs].sort((a, b) => {
-    const dateDiff = String(a.logged_at).localeCompare(String(b.logged_at));
-    if (dateDiff !== 0) return dateDiff;
-    return Number(a.odometer_km) - Number(b.odometer_km);
-  });
+  const hasValidCurrent = /^\d{4}-\d{2}-\d{2}/.test(String(currentDueDate || ""));
+  let nextDue = hasValidCurrent
+    ? addYearsToIsoDate(String(currentDueDate).slice(0, 10), stepYears)
+    : addYearsToIsoDate(refIso, stepYears);
 
-  /** @type {Array<{id: string, logged_at: string, odometer_km: number, distance_km: number, liters_used: number, km_per_liter: number}>} */
-  const points = [];
-  let anchorOdo = null;
-  let pendingLiters = 0;
-
-  for (const log of sorted) {
-    const odo = Number(log.odometer_km);
-    const liters =
-      Number(log.liters) > 0
-        ? Number(log.liters)
-        : calculateLitersFromCost(Number(log.total_cost), Number(log.price_per_liter));
-    if (!Number.isFinite(odo) || !Number.isFinite(liters) || liters <= 0) continue;
-
-    if (anchorOdo === null) {
-      if (log.is_full_tank) {
-        anchorOdo = odo;
-        pendingLiters = 0;
-      }
-      continue;
-    }
-
-    pendingLiters += liters;
-
-    if (log.is_full_tank) {
-      const distance = odo - anchorOdo;
-      if (distance > 0 && pendingLiters > 0) {
-        points.push({
-          id: log.id,
-          logged_at: log.logged_at,
-          odometer_km: odo,
-          distance_km: Number(distance.toFixed(1)),
-          liters_used: Number(pendingLiters.toFixed(3)),
-          km_per_liter: Number((distance / pendingLiters).toFixed(2))
-        });
-      }
-      anchorOdo = odo;
-      pendingLiters = 0;
-    }
+  let guard = 0;
+  while (nextDue <= refIso && guard < 10) {
+    nextDue = addYearsToIsoDate(nextDue, stepYears);
+    guard += 1;
   }
 
-  return points;
+  return nextDue;
 }
 
 /**
- * Summarizes vehicle telemetry with accurate odometer & tracked distance math,
- * plus separate fuel and maintenance spend breakdowns.
- *
  * @param {import("../types.js").Vehicle | null} vehicle
- * @param {import("../types.js").FuelLog[]} fuelLogs
- * @param {import("../types.js").MaintenanceLog[]} maintenanceLogs
+ * @param {string} [todayIso]
+ * @param {import("../types.js").MaintenanceLog[]} [maintenanceLogs]
  */
-export function summarizeVehicleTelemetry(vehicle, fuelLogs, maintenanceLogs) {
-  const initialOdo = Math.max(0, Number(vehicle?.initial_odometer_km ?? 0));
-  const logOdos = [
-    ...(fuelLogs || []).map((f) => Number(f.odometer_km) || 0),
-    ...(maintenanceLogs || []).map((m) => Number(m.odometer_km) || 0)
-  ].filter((n) => Number.isFinite(n) && n > 0);
+export function summarizeTaxReminders(vehicle, todayIso = getLocalTodayIso(), maintenanceLogs = []) {
+  if (!vehicle) return [];
+  const refToday = String(todayIso || getLocalTodayIso()).slice(0, 10);
 
-  const highestLogOdo = logOdos.length > 0 ? Math.max(...logOdos) : 0;
-  const lowestLogOdo = logOdos.length > 0 ? Math.min(...logOdos) : 0;
-  const currentOdometer = Math.max(initialOdo, highestLogOdo);
+  /** @type {Array<{
+   *   kind: "tax" | "plate",
+   *   label: string,
+   *   dueDate: string,
+   *   daysRemaining: number,
+   *   overdue: boolean,
+   *   urgent: boolean,
+   *   paid: boolean,
+   *   canPay: boolean,
+   *   needsProfileSync: boolean
+   * }>} */
+  const items = [];
 
-  // Hitung jarak tercatat dari rentang log aktual agar tidak melenceng akibat initial_odometer_km lama
-  let trackedDistance = 0;
-  if (logOdos.length >= 2) {
-    const baselineOdo =
-      initialOdo >= lowestLogOdo && initialOdo <= highestLogOdo ? initialOdo : lowestLogOdo;
-    trackedDistance = Math.max(0, Math.round((highestLogOdo - baselineOdo) * 10) / 10);
-  } else if (logOdos.length === 1 && initialOdo > 0 && highestLogOdo > initialOdo) {
-    trackedDistance = Math.round((highestLogOdo - initialOdo) * 10) / 10;
+  const configs = [
+    {
+      kind: /** @type {const} */ ("tax"),
+      label: "Pajak Tahunan (STNK)",
+      rawDue: vehicle.tax_due_date,
+      keywords: ["pajak tahunan", "pajak stnk", "stnk"]
+    },
+    {
+      kind: /** @type {const} */ ("plate"),
+      label: "Ganti Plat & STNK 5 Tahunan",
+      rawDue: vehicle.plate_due_date,
+      keywords: ["plat 5 tahunan", "ganti plat", "5 tahunan"]
+    }
+  ];
+
+  for (const cfg of configs) {
+    const rawDueStr = String(cfg.rawDue || "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(rawDueStr)) continue;
+
+    let effectiveDue = rawDueStr;
+    let needsProfileSync = false;
+
+    const matchingPayments = (maintenanceLogs || [])
+      .filter((m) => {
+        const titleLower = String(m.title || "").toLowerCase();
+        if (cfg.kind === "tax" && (titleLower.includes("5 tahunan") || titleLower.includes("ganti plat"))) {
+          return false;
+        }
+        return cfg.keywords.some((kw) => titleLower.includes(kw));
+      })
+      .sort((a, b) => String(b.logged_at || "").localeCompare(String(a.logged_at || "")));
+
+    if (matchingPayments.length > 0) {
+      const latestPaidDate = String(matchingPayments[0].logged_at || "").slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(latestPaidDate)) {
+        const daysBeforeDue = diffCalendarDaysIso(latestPaidDate, effectiveDue);
+        if (daysBeforeDue <= 90 && latestPaidDate >= addYearsToIsoDate(effectiveDue, -1)) {
+          effectiveDue = calculateNextTaxDueDate(effectiveDue, cfg.kind, latestPaidDate);
+          needsProfileSync = effectiveDue !== rawDueStr;
+        }
+      }
+    }
+
+    const daysRemaining = diffCalendarDaysIso(refToday, effectiveDue);
+    const overdue = daysRemaining < 0;
+    const urgent = !overdue && daysRemaining <= 30;
+    const paid = !overdue && daysRemaining > 300;
+    const canPay = overdue || daysRemaining <= 90;
+
+    items.push({
+      kind: cfg.kind,
+      label: cfg.label,
+      dueDate: effectiveDue,
+      daysRemaining,
+      overdue,
+      urgent,
+      paid,
+      canPay,
+      needsProfileSync
+    });
   }
 
-  const totalFuelCost = (fuelLogs || []).reduce((acc, f) => acc + (Number(f.total_cost) || 0), 0);
-  const totalFuelLiters = (fuelLogs || []).reduce((acc, f) => {
-    const liters =
-      Number(f.liters) > 0
-        ? Number(f.liters)
-        : calculateLitersFromCost(Number(f.total_cost), Number(f.price_per_liter));
-    return acc + liters;
-  }, 0);
-  const totalMaintenanceCost = (maintenanceLogs || []).reduce(
-    (acc, m) => acc + (Number(m.total_cost) || 0),
-    0
-  );
-  const totalSpend = totalFuelCost + totalMaintenanceCost;
-
-  const efficiencySeries = calculateFuelEfficiencySeries(fuelLogs);
-  const totalEffDistance = efficiencySeries.reduce((acc, p) => acc + p.distance_km, 0);
-  const totalEffLiters = efficiencySeries.reduce((acc, p) => acc + p.liters_used, 0);
-
-  const avgKmPerLiter =
-    totalEffLiters > 0 ? Number((totalEffDistance / totalEffLiters).toFixed(2)) : null;
-  const lastKmPerLiter =
-    efficiencySeries.length > 0
-      ? efficiencySeries[efficiencySeries.length - 1].km_per_liter
-      : null;
-
-  const costPerKm =
-    trackedDistance > 0 ? Math.round(totalSpend / trackedDistance) : null;
-  const fuelCostPerKm =
-    trackedDistance > 0 ? Math.round(totalFuelCost / trackedDistance) : null;
-  const maintCostPerKm =
-    trackedDistance > 0 ? Math.round(totalMaintenanceCost / trackedDistance) : null;
-
-  return {
-    currentOdometer,
-    trackedDistance,
-    totalFuelCost,
-    totalFuelLiters: Number(totalFuelLiters.toFixed(2)),
-    totalMaintenanceCost,
-    totalSpend,
-    avgKmPerLiter,
-    lastKmPerLiter,
-    costPerKm,
-    fuelCostPerKm,
-    maintCostPerKm,
-    efficiencySeries
-  };
+  return items;
 }
 
 /**
  * @param {import("../types.js").MaintenanceLog[]} maintenanceLogs
  * @param {number} currentOdometer
- * @param {number} [warningThresholdKm=500]
+ * @param {number} [warnThresholdKm=500]
  */
 export function summarizeServiceReminders(
-  maintenanceLogs,
-  currentOdometer,
-  warningThresholdKm = 500
+  maintenanceLogs = [],
+  currentOdometer = 0,
+  warnThresholdKm = 500
 ) {
   /** @type {Map<string, import("../types.js").MaintenanceLog>} */
-  const latestByCategory = new Map();
+  const latestByKey = new Map();
 
-  for (const log of maintenanceLogs || []) {
-    const existing = latestByCategory.get(log.category);
-    if (!existing || Number(log.odometer_km) >= Number(existing.odometer_km)) {
-      latestByCategory.set(log.category, log);
-    }
+  const sortedDesc = [...maintenanceLogs].sort((a, b) => {
+    const odoDiff = Number(b.odometer_km) - Number(a.odometer_km);
+    if (odoDiff !== 0) return odoDiff;
+    return String(b.logged_at || "").localeCompare(String(a.logged_at || ""));
+  });
+
+  for (const log of sortedDesc) {
+    const key = String(log.title || log.category || "").trim().toLowerCase();
+    if (!key || latestByKey.has(key)) continue;
+    latestByKey.set(key, log);
   }
 
-  /** @type {Array<{category: string, categoryLabel: string, title: string, nextDueKm: number, remainingKm: number, overdue: boolean}>} */
+  /** @type {Array<{ title: string, category: string, nextDueKm: number, remainingKm: number, overdue: boolean }>} */
   const reminders = [];
 
-  for (const log of latestByCategory.values()) {
-    const nextDue = Number(log.next_due_km);
-    if (!Number.isFinite(nextDue) || nextDue <= 0) continue;
+  for (const log of latestByKey.values()) {
+    const nextDueKm = Number(log.next_due_km);
+    if (!Number.isFinite(nextDueKm) || nextDueKm <= 0) continue;
 
-    const remainingKm = Math.round(nextDue - currentOdometer);
-    if (remainingKm <= warningThresholdKm) {
+    const remainingKm = Math.round(nextDueKm - Number(currentOdometer || 0));
+    if (remainingKm <= warnThresholdKm) {
       reminders.push({
-        category: log.category,
-        categoryLabel: MAINTENANCE_CATEGORIES[log.category] || log.category,
         title: log.title,
-        nextDueKm: nextDue,
+        category: log.category,
+        nextDueKm,
         remainingKm,
         overdue: remainingKm < 0
       });
     }
   }
 
-  return reminders.sort((a, b) => a.remainingKm - b.remainingKm);
+  reminders.sort((a, b) => a.remainingKm - b.remainingKm);
+  return reminders;
 }
 
 /**
  * @param {import("../types.js").FuelLog[]} fuelLogs
  * @param {import("../types.js").MaintenanceLog[]} maintenanceLogs
- * @param {number} [months=6]
+ * @param {number} [monthsCount=6]
+ * @param {string} [todayIso]
  */
-export function summarizeMonthlySpend(fuelLogs, maintenanceLogs, months = 6) {
-  const now = new Date();
-  /** @type {Array<{key: string, label: string, fuel: number, maintenance: number, total: number}>} */
-  const buckets = [];
+export function summarizeMonthlySpend(
+  fuelLogs = [],
+  maintenanceLogs = [],
+  monthsCount = 6,
+  todayIso = getLocalTodayIso()
+) {
+  const refMatch = /^(\d{4})-(\d{2})/.exec(String(todayIso || getLocalTodayIso()));
+  const baseYear = refMatch ? Number(refMatch[1]) : new Date().getFullYear();
+  const baseMonthIndex = refMatch ? Number(refMatch[2]) - 1 : new Date().getMonth();
 
-  for (let i = months - 1; i >= 0; i -= 1) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const label = new Intl.DateTimeFormat("id-ID", {
-      month: "short",
-      year: "2-digit"
-    }).format(d);
-    buckets.push({ key, label, fuel: 0, maintenance: 0, total: 0 });
+  /** @type {Array<{ key: string, label: string, fuel: number, maintenance: number, total: number }>} */
+  const buckets = [];
+  /** @type {Map<string, { key: string, label: string, fuel: number, maintenance: number, total: number }>} */
+  const bucketMap = new Map();
+
+  for (let i = monthsCount - 1; i >= 0; i -= 1) {
+    const totalMonths = baseMonthIndex - i;
+    const year = baseYear + Math.floor(totalMonths / 12);
+    const monthIndex = ((totalMonths % 12) + 12) % 12;
+    const key = `${year}-${String(monthIndex + 1).padStart(2, "0")}`;
+    const label = `${MONTHS_SHORT_ID[monthIndex]} ${String(year).slice(-2)}`;
+    const entry = { key, label, fuel: 0, maintenance: 0, total: 0 };
+    buckets.push(entry);
+    bucketMap.set(key, entry);
   }
 
-  const bucketMap = new Map(buckets.map((b) => [b.key, b]));
-
-  for (const f of fuelLogs || []) {
+  for (const f of fuelLogs) {
     const key = String(f.logged_at || "").slice(0, 7);
     const bucket = bucketMap.get(key);
     if (bucket) {
-      bucket.fuel += Number(f.total_cost) || 0;
-      bucket.total = bucket.fuel + bucket.maintenance;
+      const cost = Number(f.total_cost) || 0;
+      bucket.fuel += cost;
+      bucket.total += cost;
     }
   }
 
-  for (const m of maintenanceLogs || []) {
+  for (const m of maintenanceLogs) {
     const key = String(m.logged_at || "").slice(0, 7);
     const bucket = bucketMap.get(key);
     if (bucket) {
-      bucket.maintenance += Number(m.total_cost) || 0;
-      bucket.total = bucket.fuel + bucket.maintenance;
+      const cost = Number(m.total_cost) || 0;
+      bucket.maintenance += cost;
+      bucket.total += cost;
     }
   }
 
@@ -311,258 +354,191 @@ export function summarizeMonthlySpend(fuelLogs, maintenanceLogs, months = 6) {
 }
 
 /**
- * @param {Array<{id?: string, logged_at: string, odometer_km: number | string}>} logs
- * @param {number} targetOdometer
- * @param {string} targetDate
- * @param {string | null} [excludeId=null]
- * @returns {string | null}
- */
-export function detectOdometerAnomaly(logs, targetOdometer, targetDate, excludeId = null) {
-  const odo = Number(targetOdometer);
-  if (!Array.isArray(logs) || !Number.isFinite(odo) || odo < 0 || !targetDate) {
-    return null;
-  }
-
-  const candidates = logs.filter((item) => item && item.id !== excludeId);
-  if (!candidates.length) return null;
-
-  const sorted = [...candidates].sort((a, b) => {
-    const dateCmp = String(a.logged_at).localeCompare(String(b.logged_at));
-    if (dateCmp !== 0) return dateCmp;
-    return Number(a.odometer_km) - Number(b.odometer_km);
-  });
-
-  const earlier = sorted.filter((item) => String(item.logged_at) <= String(targetDate));
-  const later = sorted.filter((item) => String(item.logged_at) > String(targetDate));
-
-  if (earlier.length > 0) {
-    const prevMaxOdo = Math.max(...earlier.map((item) => Number(item.odometer_km) || 0));
-    if (odo < prevMaxOdo) {
-      return `Odometer (${formatNumber(odo, 0)} km) lebih kecil dari catatan sebelumnya (${formatNumber(
-        prevMaxOdo,
-        0
-      )} km). Pastikan angka sudah sesuai.`;
-    }
-  }
-
-  if (later.length > 0) {
-    const nextMinOdo = Math.min(...later.map((item) => Number(item.odometer_km) || Infinity));
-    if (Number.isFinite(nextMinOdo) && odo > nextMinOdo) {
-      return `Odometer (${formatNumber(odo, 0)} km) lebih besar dari catatan setelahnya (${formatNumber(
-        nextMinOdo,
-        0
-      )} km). Pastikan urutan tanggal dan odometer benar.`;
-    }
-  }
-
-  return null;
-}
-
-/**
- * Calculates the next tax or 5-year plate due date by adding 1 or 5 years
- * while preserving the original month and day (handling leap years safely).
- *
- * @param {string | null | undefined} currentDueDate
- * @param {'tax' | 'plate'} kind
- * @param {string} [fallbackIsoDate]
- * @returns {string}
- */
-export function calculateNextTaxDueDate(currentDueDate, kind, fallbackIsoDate) {
-  const yearsToAdd = kind === "plate" ? 5 : 1;
-  const baseStr = String(currentDueDate || fallbackIsoDate || "").slice(0, 10);
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(baseStr);
-
-  if (!match) {
-    const now = new Date();
-    const targetYear = now.getFullYear() + yearsToAdd;
-    const month = String(now.getMonth() + 1).padStart(2, "0");
-    const day = String(now.getDate()).padStart(2, "0");
-    return `${targetYear}-${month}-${day}`;
-  }
-
-  const year = Number(match[1]) + yearsToAdd;
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const maxDayInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  const safeDay = Math.min(day, maxDayInMonth);
-
-  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(
-    safeDay
-  ).padStart(2, "0")}`;
-}
-
-/**
- * Resolves the effective due date and whether a payment log in maintenance_logs
- * already settled the recorded cycle.
- *
- * @param {string} rawDueDate
- * @param {'tax' | 'plate'} kind
- * @param {import("../types.js").MaintenanceLog[]} maintenanceLogs
- * @returns {{effectiveDueDate: string, wasSettledByLog: boolean, needsProfileSync: boolean}}
- */
-function resolveEffectiveTaxDueDate(rawDueDate, kind, maintenanceLogs) {
-  let effectiveDue = String(rawDueDate).slice(0, 10);
-  let wasSettledByLog = false;
-  let needsProfileSync = false;
-
-  if (!Array.isArray(maintenanceLogs) || maintenanceLogs.length === 0) {
-    return { effectiveDueDate: effectiveDue, wasSettledByLog, needsProfileSync };
-  }
-
-  const matchingLogs = maintenanceLogs
-    .filter((log) => {
-      const titleLower = String(log.title || "").toLowerCase();
-      if (kind === "plate") {
-        return (
-          titleLower.includes("plat 5") ||
-          titleLower.includes("ganti plat") ||
-          titleLower.includes("perpanjangan stnk")
-        );
-      }
-      return (
-        titleLower.includes("pajak") ||
-        titleLower.includes("stnk") ||
-        titleLower.includes("pkb")
-      );
-    })
-    .sort((a, b) => String(a.logged_at).localeCompare(String(b.logged_at)));
-
-  for (const log of matchingLogs) {
-    const paidStr = String(log.logged_at || "").slice(0, 10);
-    if (!paidStr) continue;
-
-    // Jika pembayaran dicatat pada siklus jatuh tempo berjalan (maks. 60 hari sebelum jatuh tempo s.d. setelahnya)
-    const dueYear = Number(effectiveDue.slice(0, 4));
-    const paidYear = Number(paidStr.slice(0, 4));
-    const dueMs = Date.parse(`${effectiveDue}T00:00:00Z`);
-    const paidMs = Date.parse(`${paidStr}T00:00:00Z`);
-
-    if (
-      !Number.isNaN(dueMs) &&
-      !Number.isNaN(paidMs) &&
-      (paidMs >= dueMs - 60 * 86400000 || paidYear === dueYear)
-    ) {
-      effectiveDue = calculateNextTaxDueDate(effectiveDue, kind, paidStr);
-      wasSettledByLog = true;
-      needsProfileSync = true;
-    }
-  }
-
-  return { effectiveDueDate: effectiveDue, wasSettledByLog, needsProfileSync };
-}
-
-/**
- * Summarizes STNK annual tax and 5-year plate reminders, reconciling any tax payment
- * already logged in maintenanceLogs:
- * - Annual STNK tax ('tax'): 'Sudah Bayar' button appears only when <= 60 days remaining.
- *   Once paid (either via button or logged in maintenanceLogs), status shows 'Sudah Dibayar'
- *   without redundant countdown numbers, and the button is hidden until the next renewal window.
- * - 5-year plate renewal ('plate'): 'Sudah Bayar' button appears starting H-7 (<= 7 days remaining).
- *
- * @param {import("../types.js").Vehicle | null} vehicle
- * @param {string} [referenceIsoDate]
- * @param {import("../types.js").MaintenanceLog[]} [maintenanceLogs=[]]
- * @returns {Array<{kind: 'tax' | 'plate', label: string, dueDate: string, daysRemaining: number, overdue: boolean, urgent: boolean, canPay: boolean, paid: boolean, needsProfileSync: boolean}>}
- */
-export function summarizeTaxReminders(vehicle, referenceIsoDate, maintenanceLogs = []) {
-  if (!vehicle) return [];
-
-  const todayStr =
-    referenceIsoDate ||
-    new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-  const todayMs = Date.parse(`${todayStr}T00:00:00Z`);
-  if (Number.isNaN(todayMs)) return [];
-
-  const MS_PER_DAY = 86400000;
-  /** @type {Array<{kind: 'tax' | 'plate', label: string, dueDate: string, daysRemaining: number, overdue: boolean, urgent: boolean, canPay: boolean, paid: boolean, needsProfileSync: boolean}>} */
-  const items = [];
-
-  const targets = [
-    {
-      kind: /** @type {const} */ ("tax"),
-      label: "Pajak Tahunan (STNK)",
-      raw: vehicle.tax_due_date,
-      payWindowDays: 60
-    },
-    {
-      kind: /** @type {const} */ ("plate"),
-      label: "Ganti Plat 5 Tahunan",
-      raw: vehicle.plate_due_date,
-      payWindowDays: 7
-    }
-  ];
-
-  for (const t of targets) {
-    if (!t.raw) continue;
-    const { effectiveDueDate, wasSettledByLog, needsProfileSync } = resolveEffectiveTaxDueDate(
-      t.raw,
-      t.kind,
-      maintenanceLogs
-    );
-
-    const dueMs = Date.parse(`${effectiveDueDate}T00:00:00Z`);
-    if (Number.isNaN(dueMs)) continue;
-
-    const daysRemaining = Math.round((dueMs - todayMs) / MS_PER_DAY);
-    const canPay = daysRemaining <= t.payWindowDays;
-    // Hanya dianggap "Sudah Dibayar" untuk siklus berjalan jika ada log pembayaran atau sudah diperpanjang melewati jendela pembayaran
-    const paid = !canPay && wasSettledByLog;
-
-    items.push({
-      kind: t.kind,
-      label: t.label,
-      dueDate: effectiveDueDate,
-      daysRemaining,
-      overdue: daysRemaining < 0,
-      urgent: daysRemaining <= 30,
-      canPay,
-      paid,
-      needsProfileSync
-    });
-  }
-
-  return items.sort((a, b) => a.daysRemaining - b.daysRemaining);
-}
-
-/**
  * @param {import("../types.js").FuelLog[]} fuelLogs
- * @returns {Array<{brand: string, fillCount: number, totalLiters: number, totalCost: number, avgPricePerLiter: number}>}
  */
-export function summarizeFuelBrandBreakdown(fuelLogs) {
-  if (!Array.isArray(fuelLogs) || fuelLogs.length === 0) return [];
-
-  /** @type {Map<string, {brand: string, fillCount: number, totalLiters: number, totalCost: number}>} */
-  const map = new Map();
+export function summarizeFuelBrandBreakdown(fuelLogs = []) {
+  /** @type {Map<string, { brand: string, fillCount: number, totalLiters: number, totalCost: number, avgPricePerLiter: number }>} */
+  const byBrand = new Map();
 
   for (const log of fuelLogs) {
-    const brand = String(log.fuel_brand || "BBM").trim() || "BBM";
-    const liters =
-      Number(log.liters) > 0
-        ? Number(log.liters)
-        : calculateLitersFromCost(Number(log.total_cost), Number(log.price_per_liter));
-    const cost = Number(log.total_cost) || 0;
-    if (liters <= 0 && cost <= 0) continue;
-
-    const current = map.get(brand) || {
+    const brand = String(log.fuel_brand || "Lainnya").trim() || "Lainnya";
+    const current = byBrand.get(brand) || {
       brand,
       fillCount: 0,
       totalLiters: 0,
-      totalCost: 0
+      totalCost: 0,
+      avgPricePerLiter: 0
     };
     current.fillCount += 1;
-    current.totalLiters += liters;
-    current.totalCost += cost;
-    map.set(brand, current);
+    current.totalLiters += Number(log.liters) || 0;
+    current.totalCost += Number(log.total_cost) || 0;
+    byBrand.set(brand, current);
   }
 
-  return [...map.values()]
-    .map((item) => ({
-      brand: item.brand,
-      fillCount: item.fillCount,
-      totalLiters: Number(item.totalLiters.toFixed(2)),
-      totalCost: Math.round(item.totalCost),
-      avgPricePerLiter:
-        item.totalLiters > 0 ? Math.round(item.totalCost / item.totalLiters) : 0
-    }))
-    .sort((a, b) => b.totalCost - a.totalCost);
+  const rows = [...byBrand.values()].map((row) => ({
+    ...row,
+    avgPricePerLiter: row.totalLiters > 0 ? row.totalCost / row.totalLiters : 0
+  }));
+
+  rows.sort((a, b) => b.totalCost - a.totalCost);
+  return rows;
+}
+
+/**
+ * Computes odometer progress, fuel efficiency (km/L), operational cost breakdown (Rp/km),
+ * and usage rhythm metrics deterministically.
+ *
+ * @param {import("../types.js").Vehicle | null} vehicle
+ * @param {import("../types.js").FuelLog[]} [fuelLogs]
+ * @param {import("../types.js").MaintenanceLog[]} [maintenanceLogs]
+ * @param {string} [todayIso]
+ * @returns {import("../types.js").VehicleTelemetrySummary}
+ */
+export function summarizeVehicleTelemetry(
+  vehicle,
+  fuelLogs = [],
+  maintenanceLogs = [],
+  todayIso = getLocalTodayIso()
+) {
+  const initialOdo = Math.max(0, Number(vehicle?.initial_odometer_km) || 0);
+  const refToday = /^\d{4}-\d{2}-\d{2}/.test(String(todayIso || ""))
+    ? String(todayIso).slice(0, 10)
+    : getLocalTodayIso();
+
+  /** @type {number[]} */
+  const allOdos = [];
+  /** @type {string[]} */
+  const allDates = [];
+
+  let totalFuelCost = 0;
+  let totalFuelLiters = 0;
+
+  for (const f of fuelLogs) {
+    const odo = Number(f.odometer_km);
+    if (Number.isFinite(odo) && odo >= 0) allOdos.push(odo);
+
+    const d = String(f.logged_at || "").slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) allDates.push(d);
+
+    totalFuelCost += Number(f.total_cost) || 0;
+    totalFuelLiters += Number(f.liters) || 0;
+  }
+
+  let totalMaintenanceCost = 0;
+
+  for (const m of maintenanceLogs) {
+    const odo = Number(m.odometer_km);
+    if (Number.isFinite(odo) && odo >= 0) allOdos.push(odo);
+
+    const d = String(m.logged_at || "").slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) allDates.push(d);
+
+    totalMaintenanceCost += Number(m.total_cost) || 0;
+  }
+
+  const maxLoggedOdo = allOdos.length ? Math.max(...allOdos) : 0;
+  const minLoggedOdo = allOdos.length ? Math.min(...allOdos) : 0;
+  const currentOdometer = Math.max(initialOdo, maxLoggedOdo);
+
+  const trackedDistance =
+    initialOdo > 0
+      ? Math.max(0, currentOdometer - initialOdo)
+      : allOdos.length >= 2
+        ? Math.max(0, maxLoggedOdo - minLoggedOdo)
+        : 0;
+
+  const totalSpend = totalFuelCost + totalMaintenanceCost;
+
+  const fuelCostPerKm = trackedDistance > 0 ? totalFuelCost / trackedDistance : null;
+  const maintCostPerKm = trackedDistance > 0 ? totalMaintenanceCost / trackedDistance : null;
+  const totalCostPerKm = trackedDistance > 0 ? totalSpend / trackedDistance : null;
+
+  const fuelSharePct = totalSpend > 0 ? (totalFuelCost / totalSpend) * 100 : 0;
+  const maintSharePct = totalSpend > 0 ? (totalMaintenanceCost / totalSpend) * 100 : 0;
+
+  const avgKmPerFill =
+    trackedDistance > 0 && fuelLogs.length > 0 ? trackedDistance / fuelLogs.length : null;
+
+  allDates.sort((a, b) => a.localeCompare(b));
+  const earliestLogDate = allDates.length ? allDates[0] : null;
+  const latestLogDate = allDates.length ? allDates[allDates.length - 1] : null;
+
+  const daysSinceLastLog = latestLogDate
+    ? Math.max(0, diffCalendarDaysIso(latestLogDate, refToday))
+    : null;
+
+  const elapsedDays = earliestLogDate
+    ? Math.max(0, diffCalendarDaysIso(earliestLogDate, refToday))
+    : 0;
+  const effectiveMonths = Math.max(1, elapsedDays / 30);
+  const avgKmPerMonth = trackedDistance > 0 ? trackedDistance / effectiveMonths : null;
+
+  // Full-tank to full-tank efficiency calculation
+  const sortedFuelAsc = [...fuelLogs].sort((a, b) => {
+    const odoDiff = Number(a.odometer_km) - Number(b.odometer_km);
+    if (odoDiff !== 0) return odoDiff;
+    return String(a.logged_at || "").localeCompare(String(b.logged_at || ""));
+  });
+
+  /** @type {import("../types.js").EfficiencyPoint[]} */
+  const efficiencySeries = [];
+  /** @type {number | null} */
+  let lastFullTankOdo = null;
+  let accumulatedLiters = 0;
+
+  for (const log of sortedFuelAsc) {
+    const odo = Number(log.odometer_km);
+    const liters = Number(log.liters) || 0;
+    if (!Number.isFinite(odo) || odo < 0) continue;
+
+    if (log.is_full_tank) {
+      if (lastFullTankOdo !== null) {
+        const distanceKm = odo - lastFullTankOdo;
+        const litersUsed = accumulatedLiters + liters;
+        if (distanceKm > 0 && litersUsed > 0) {
+          efficiencySeries.push({
+            logged_at: log.logged_at,
+            odometer_km: odo,
+            distance_km: distanceKm,
+            liters_used: litersUsed,
+            km_per_liter: distanceKm / litersUsed
+          });
+        }
+      }
+      lastFullTankOdo = odo;
+      accumulatedLiters = 0;
+    } else if (lastFullTankOdo !== null) {
+      accumulatedLiters += liters;
+    }
+  }
+
+  let avgKmPerLiter = null;
+  let lastKmPerLiter = null;
+
+  if (efficiencySeries.length > 0) {
+    const totalSeriesKm = efficiencySeries.reduce((acc, p) => acc + p.distance_km, 0);
+    const totalSeriesLiters = efficiencySeries.reduce((acc, p) => acc + p.liters_used, 0);
+    avgKmPerLiter = totalSeriesLiters > 0 ? totalSeriesKm / totalSeriesLiters : null;
+    lastKmPerLiter = efficiencySeries[efficiencySeries.length - 1].km_per_liter;
+  }
+
+  return {
+    currentOdometer,
+    trackedDistance,
+    totalFuelCost,
+    totalFuelLiters,
+    totalMaintenanceCost,
+    totalSpend,
+    fuelCostPerKm,
+    maintCostPerKm,
+    totalCostPerKm,
+    fuelSharePct,
+    maintSharePct,
+    avgKmPerFill,
+    avgKmPerMonth,
+    daysSinceLastLog,
+    avgKmPerLiter,
+    lastKmPerLiter,
+    efficiencySeries
+  };
 }

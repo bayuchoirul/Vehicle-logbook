@@ -1,18 +1,46 @@
 /**
  * @typedef {Object} Vehicle
  * @property {string} id
- * @property {string} user_id
+ * @property {string} [user_id]
  * @property {string} name
  * @property {"matic" | "bebek" | string} [vehicle_type]
  * @property {string | null} [plate_number]
  * @property {string | null} [brand_model]
  * @property {string | null} [fuel_type]
  * @property {number | null} [tank_capacity_liters]
- * @property {number} initial_odometer_km
+ * @property {number | null} [initial_odometer_km]
  * @property {string | null} [tax_due_date]
  * @property {string | null} [plate_due_date]
  * @property {string} [created_at]
- * @property {string} [updated_at]
+ */
+
+/**
+ * @typedef {Object} FuelLog
+ * @property {string} id
+ * @property {string} vehicle_id
+ * @property {string} logged_at
+ * @property {number} odometer_km
+ * @property {number} liters
+ * @property {number} total_cost
+ * @property {number} [price_per_liter]
+ * @property {string | null} [fuel_brand]
+ * @property {string | null} [station_name]
+ * @property {boolean} [is_full_tank]
+ * @property {string | null} [notes]
+ */
+
+/**
+ * @typedef {Object} MaintenanceLog
+ * @property {string} id
+ * @property {string} vehicle_id
+ * @property {string} logged_at
+ * @property {number} odometer_km
+ * @property {string} category
+ * @property {string} title
+ * @property {string | null} [workshop_name]
+ * @property {number} total_cost
+ * @property {number | null} [next_due_km]
+ * @property {string | null} [notes]
  */
 
 /**
@@ -25,46 +53,48 @@
  */
 
 /**
- * @typedef {Object} FuelLog
- * @property {string} id
- * @property {string} vehicle_id
- * @property {string} [user_id]
- * @property {string} logged_at
- * @property {number} odometer_km
- * @property {number} [liters]
- * @property {number} total_cost
- * @property {number} price_per_liter
- * @property {string | null} [fuel_brand]
- * @property {string | null} [station_name]
- * @property {boolean} is_full_tank
- * @property {string | null} [notes]
- */
-
-/**
- * @typedef {Object} MaintenanceLog
- * @property {string} id
- * @property {string} vehicle_id
- * @property {string} [user_id]
- * @property {string} logged_at
- * @property {number} odometer_km
- * @property {string} category
- * @property {string} title
- * @property {string | null} [workshop_name]
- * @property {number} total_cost
- * @property {number | null} [next_due_km]
- * @property {string | null} [notes]
- */
-
-/**
  * @typedef {Object} VehicleComponentRule
  * @property {string} id
- * @property {"all" | "matic" | "bebek" | string} vehicle_type
- * @property {string} category_name
+ * @property {string} vehicle_type
  * @property {string} badge_label
+ * @property {string} category_name
  * @property {string | null} [description]
- * @property {number | null} [default_max_km]
  * @property {number | null} [interval_km]
- * @property {number | null} [recommended_interval_km]
+ * @property {number | null} [default_max_km]
+ * @property {number | null} [interval_months]
+ * @property {number | null} [default_max_months]
+ * @property {number | null} [warn_threshold_pct]
+ * @property {number | null} [crit_threshold_pct]
+ */
+
+/**
+ * @typedef {Object} EfficiencyPoint
+ * @property {string} logged_at
+ * @property {number} odometer_km
+ * @property {number} distance_km
+ * @property {number} liters_used
+ * @property {number} km_per_liter
+ */
+
+/**
+ * @typedef {Object} VehicleTelemetrySummary
+ * @property {number} currentOdometer
+ * @property {number} trackedDistance
+ * @property {number} totalFuelCost
+ * @property {number} totalFuelLiters
+ * @property {number} totalMaintenanceCost
+ * @property {number} totalSpend
+ * @property {number | null} fuelCostPerKm
+ * @property {number | null} maintCostPerKm
+ * @property {number | null} totalCostPerKm
+ * @property {number} fuelSharePct
+ * @property {number} maintSharePct
+ * @property {number | null} avgKmPerFill
+ * @property {number | null} avgKmPerMonth
+ * @property {number | null} daysSinceLastLog
+ * @property {number | null} avgKmPerLiter
+ * @property {number | null} lastKmPerLiter
+ * @property {EfficiencyPoint[]} efficiencySeries
  */
 
 export {};

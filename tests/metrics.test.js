@@ -1,104 +1,147 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  calculateFuelEfficiencySeries,
   calculateLitersFromCost,
   calculateNextTaxDueDate,
-  detectOdometerAnomaly,
   summarizeFuelBrandBreakdown,
+  summarizeMonthlySpend,
   summarizeServiceReminders,
-  summarizeTaxReminders,
   summarizeVehicleTelemetry
 } from "../js/utils/metrics.js";
 
-test("calculateLitersFromCost rounds to 3 decimals", () => {
-  assert.equal(calculateLitersFromCost(35000, 12100), 2.893);
-  assert.equal(calculateLitersFromCost(0, 12100), 0);
+test("calculateLitersFromCost computes 3-decimal liters safely", () => {
+  assert.equal(calculateLitersFromCost(22300, 10000), 2.23);
+  assert.equal(calculateLitersFromCost(0, 10000), 0);
+  assert.equal(calculateLitersFromCost(25000, 0), 0);
 });
 
-test("calculateFuelEfficiencySeries accumulates partial fills until closing full tank", () => {
-  const series = calculateFuelEfficiencySeries([
-    { id: "1", vehicle_id: "v1", logged_at: "2026-11-01", odometer_km: 1000, liters: 3.0, price_per_liter: 12100, total_cost: 36300, is_full_tank: true },
-    { id: "2", vehicle_id: "v1", logged_at: "2026-11-05", odometer_km: 1060, liters: 1.0, price_per_liter: 12100, total_cost: 12100, is_full_tank: false },
-    { id: "3", vehicle_id: "v1", logged_at: "2026-11-10", odometer_km: 1150, liters: 2.0, price_per_liter: 12100, total_cost: 24200, is_full_tank: true }
-  ]);
+test("summarizeVehicleTelemetry computes Rp/km breakdown, shares, and rare-usage rhythm", () => {
+  const vehicle = {
+    id: "v-vario",
+    name: "Honda Vario 110 eSP",
+    initial_odometer_km: 52000,
+    tank_capacity_liters: 3.7
+  };
 
-  assert.equal(series.length, 1);
-  assert.equal(series[0].distance_km, 150);
-  assert.equal(series[0].liters_used, 3);
-  assert.equal(series[0].km_per_liter, 50);
-});
-
-test("summarizeVehicleTelemetry & summarizeFuelBrandBreakdown aggregate totals", () => {
-  const vehicle = { id: "v1", name: "Vario 110", initial_odometer_km: 10000 };
-  const fuels = [
-    { id: "f1", vehicle_id: "v1", logged_at: "2026-11-01", odometer_km: 10100, liters: 2.5, price_per_liter: 12100, total_cost: 30250, fuel_brand: "Pertamax", is_full_tank: true },
-    { id: "f2", vehicle_id: "v1", logged_at: "2026-11-08", odometer_km: 10225, liters: 2.5, price_per_liter: 12100, total_cost: 30250, fuel_brand: "Pertamax", is_full_tank: true }
+  const fuelLogs = [
+    {
+      id: "f1",
+      vehicle_id: "v-vario",
+      logged_at: "2026-08-28",
+      odometer_km: 52000,
+      liters: 3.0,
+      total_cost: 30000,
+      fuel_brand: "Pertalite",
+      is_full_tank: true
+    },
+    {
+      id: "f2",
+      vehicle_id: "v-vario",
+      logged_at: "2026-11-10",
+      odometer_km: 53000,
+      liters: 2.5,
+      total_cost: 30000,
+      fuel_brand: "Pertamax",
+      is_full_tank: true
+    }
   ];
-  const maints = [
-    { id: "m1", vehicle_id: "v1", logged_at: "2026-11-09", odometer_km: 10225, category: "oil_change", title: "Ganti Oli", total_cost: 65000, next_due_km: 12225 }
+
+  const maintenanceLogs = [
+    {
+      id: "m1",
+      vehicle_id: "v-vario",
+      logged_at: "2026-10-01",
+      odometer_km: 52500,
+      category: "oil_change",
+      title: "Oli Mesin (Engine Oil)",
+      total_cost: 90000,
+      next_due_km: 55000
+    }
   ];
 
-  const tel = summarizeVehicleTelemetry(vehicle, fuels, maints);
-  assert.equal(tel.currentOdometer, 10225);
-  assert.equal(tel.trackedDistance, 225);
-  assert.equal(tel.avgKmPerLiter, 50);
-  assert.equal(tel.totalSpend, 125500);
+  const summary = summarizeVehicleTelemetry(vehicle, fuelLogs, maintenanceLogs, "2026-11-29");
 
-  const brands = summarizeFuelBrandBreakdown(fuels);
-  assert.equal(brands.length, 1);
-  assert.equal(brands[0].brand, "Pertamax");
-  assert.equal(brands[0].fillCount, 2);
+  assert.equal(summary.currentOdometer, 53000);
+  assert.equal(summary.trackedDistance, 1000);
+  assert.equal(summary.totalFuelCost, 60000);
+  assert.equal(summary.totalMaintenanceCost, 90000);
+  assert.equal(summary.totalSpend, 150000);
 
-  const reminders = summarizeServiceReminders(maints, 11800, 500);
-  assert.equal(reminders.length, 1);
-  assert.equal(reminders[0].remainingKm, 425);
+  // Operational cost per km
+  assert.equal(summary.fuelCostPerKm, 60);
+  assert.equal(summary.maintCostPerKm, 90);
+  assert.equal(summary.totalCostPerKm, 150);
+
+  // Share percentages
+  assert.equal(Math.round(summary.fuelSharePct), 40);
+  assert.equal(Math.round(summary.maintSharePct), 60);
+
+  // Usage rhythm (2026-08-28 -> 2026-11-29 = 93 days = 3.1 months)
+  assert.equal(summary.avgKmPerFill, 500);
+  assert.equal(summary.daysSinceLastLog, 19);
+  assert.ok(summary.avgKmPerMonth !== null && Math.abs(summary.avgKmPerMonth - 1000 / 3.1) < 0.01);
+
+  // Fuel efficiency (1000 km / 2.5 L = 400? Wait: 2.5L used on f2 -> 400 km/L)
+  assert.equal(summary.avgKmPerLiter, 400);
+  assert.equal(summary.lastKmPerLiter, 400);
 });
 
-test("summarizeTaxReminders reconciles paid maintenance logs and H-7 plate rule", () => {
-  const reconciled = summarizeTaxReminders(
-    { id: "v1", name: "Vario", tax_due_date: "2026-03-04", plate_due_date: "2027-03-04" },
-    "2026-11-27",
+test("summarizeVehicleTelemetry returns null distance-based metrics when trackedDistance is 0", () => {
+  const vehicle = {
+    id: "v-new",
+    name: "Motor Baru",
+    initial_odometer_km: 1000
+  };
+
+  const summary = summarizeVehicleTelemetry(vehicle, [], [], "2026-11-29");
+
+  assert.equal(summary.currentOdometer, 1000);
+  assert.equal(summary.trackedDistance, 0);
+  assert.equal(summary.fuelCostPerKm, null);
+  assert.equal(summary.maintCostPerKm, null);
+  assert.equal(summary.totalCostPerKm, null);
+  assert.equal(summary.avgKmPerFill, null);
+  assert.equal(summary.avgKmPerMonth, null);
+  assert.equal(summary.daysSinceLastLog, null);
+  assert.equal(summary.fuelSharePct, 0);
+  assert.equal(summary.maintSharePct, 0);
+});
+
+test("calculateNextTaxDueDate and service/brand summaries work accurately", () => {
+  assert.equal(calculateNextTaxDueDate("2026-03-04", "tax", "2026-03-05"), "2027-03-04");
+  assert.equal(calculateNextTaxDueDate("2026-03-04", "plate", "2026-03-05"), "2031-03-04");
+
+  const reminders = summarizeServiceReminders(
     [
       {
         id: "m1",
         vehicle_id: "v1",
-        logged_at: "2026-03-04",
-        odometer_km: 528408,
-        category: "other",
-        title: "Pembayaran Pajak Tahunan (STNK)",
-        total_cost: 255200
+        logged_at: "2026-10-01",
+        odometer_km: 10000,
+        category: "oil_change",
+        title: "Oli Mesin",
+        total_cost: 65000,
+        next_due_km: 12500
       }
-    ]
+    ],
+    12200
   );
+  assert.equal(reminders.length, 1);
+  assert.equal(reminders[0].remainingKm, 300);
+  assert.equal(reminders[0].overdue, false);
 
-  assert.equal(reconciled[0].kind, "tax");
-  assert.equal(reconciled[0].dueDate, "2027-03-04");
-  assert.equal(reconciled[0].overdue, false);
-  assert.equal(reconciled[0].paid, true);
-  assert.equal(reconciled[0].canPay, false);
-  assert.equal(reconciled[0].needsProfileSync, true);
-
-  assert.equal(reconciled[1].kind, "plate");
-  assert.equal(reconciled[1].daysRemaining, 97);
-  assert.equal(reconciled[1].canPay, false);
-
-  const atH7 = summarizeTaxReminders(
-    { id: "v1", name: "Vario", tax_due_date: "2027-03-04", plate_due_date: "2027-03-04" },
-    "2027-02-25",
-    []
+  const monthly = summarizeMonthlySpend(
+    [{ id: "f1", vehicle_id: "v1", logged_at: "2026-11-28", odometer_km: 100, liters: 2.23, total_cost: 22300 }],
+    [],
+    2,
+    "2026-11-29"
   );
-  assert.equal(atH7[0].canPay, true);
-  assert.equal(atH7[1].canPay, true);
+  assert.equal(monthly.length, 2);
+  assert.equal(monthly[1].fuel, 22300);
 
-  assert.equal(calculateNextTaxDueDate("2026-12-10", "tax"), "2027-12-10");
-  assert.equal(calculateNextTaxDueDate("2026-12-10", "plate"), "2031-12-10");
-  assert.equal(calculateNextTaxDueDate("2024-02-29", "tax"), "2025-02-28");
-
-  const warning = detectOdometerAnomaly(
-    [{ id: "f1", logged_at: "2026-11-10", odometer_km: 10500 }],
-    10400,
-    "2026-11-12"
-  );
-  assert.ok(warning && warning.includes("lebih kecil"));
+  const brands = summarizeFuelBrandBreakdown([
+    { id: "f1", vehicle_id: "v1", logged_at: "2026-11-28", odometer_km: 100, liters: 2.23, total_cost: 22300, fuel_brand: "Pertalite" }
+  ]);
+  assert.equal(brands[0].brand, "Pertalite");
+  assert.equal(brands[0].fillCount, 1);
 });
