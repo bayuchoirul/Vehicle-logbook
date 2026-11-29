@@ -396,8 +396,8 @@ function renderDashboard() {
   renderMonthlyChart(summarizeMonthlySpend(state.fuelLogs, state.maintenanceLogs, 6));
   renderEfficiencyTrend(vehicle, telemetry);
   renderFuelBrandBreakdown();
-  renderComponentRulesSection(telemetry.currentOdometer);
   renderRecentActivity();
+  renderComponentRulesSection(telemetry.currentOdometer);
 }
 
 function renderComponentBadgeFilter() {
@@ -417,14 +417,26 @@ function renderComponentBadgeFilter() {
 
 /**
  * Renders component rules from Supabase public.vehicle_component_rules
- * matched against maintenance_logs & currentOdometer.
+ * calibrated against the vehicle's current running odometer & maintenance_logs.
  *
  * @param {number} currentOdometer
  */
 function renderComponentRulesSection(currentOdometer) {
   const grid = qs("#component-rules-grid");
   const countBadge = qs("#component-rules-count");
+  const subtitleEl = qs("#component-rules-subtitle");
   if (!grid) return;
+
+  const vehicle = getActiveVehicle();
+  const initialOdo = Number(vehicle?.initial_odometer_km ?? 0);
+  const runningOdo = Math.max(Number(currentOdometer) || 0, initialOdo);
+
+  if (subtitleEl) {
+    subtitleEl.innerHTML = `Disesuaikan dengan odometer berjalan: <strong class="text-slate-700">${formatNumber(
+      runningOdo,
+      0
+    )} km</strong>`;
+  }
 
   if (!state.componentRules.length) {
     if (countBadge) countBadge.textContent = "0 item";
@@ -446,6 +458,7 @@ function renderComponentRulesSection(currentOdometer) {
       const nameLower = rule.category_name.toLowerCase();
       const shortName = nameLower.split("(")[0].trim();
 
+      // Cari log servis terakhir yang cocok dengan nama komponen ini
       const matchedLog = [...state.maintenanceLogs]
         .sort((a, b) => Number(b.odometer_km) - Number(a.odometer_km))
         .find((m) => {
@@ -457,57 +470,78 @@ function renderComponentRulesSection(currentOdometer) {
         });
 
       const intervalKm = rule.interval_km;
-      let statusHtml = `<span class="text-slate-400">Belum ada riwayat servis</span>`;
+      const baseOdo = matchedLog ? Number(matchedLog.odometer_km) || initialOdo : initialOdo;
+      const usedKm = Math.max(0, runningOdo - baseOdo);
+      const targetOdo =
+        matchedLog && Number(matchedLog.next_due_km) > 0
+          ? Number(matchedLog.next_due_km)
+          : intervalKm && intervalKm > 0
+            ? baseOdo + intervalKm
+            : null;
+
+      let statusHtml = "";
+      let detailLineHtml = "";
       let progressHtml = "";
 
-      if (matchedLog) {
-        const lastOdo = Number(matchedLog.odometer_km) || 0;
-        const usedKm = Math.max(0, currentOdometer - lastOdo);
-        const targetOdo =
-          Number(matchedLog.next_due_km) > 0
-            ? Number(matchedLog.next_due_km)
-            : intervalKm
-              ? lastOdo + intervalKm
-              : null;
+      if (targetOdo && targetOdo > baseOdo) {
+        const spanKm = targetOdo - baseOdo;
+        const remainingKm = Math.round(targetOdo - runningOdo);
+        const pct = Math.min(100, Math.max(4, Math.round((usedKm / spanKm) * 100)));
+        const barColor =
+          remainingKm < 0
+            ? "bg-rose-500"
+            : remainingKm <= 500
+              ? "bg-amber-500"
+              : matchedLog
+                ? "bg-emerald-500"
+                : "bg-sky-500";
+        const statusColor =
+          remainingKm < 0
+            ? "text-rose-700 font-semibold"
+            : remainingKm <= 500
+              ? "text-amber-700 font-semibold"
+              : matchedLog
+                ? "text-emerald-700 font-semibold"
+                : "text-sky-700 font-semibold";
 
-        if (targetOdo && targetOdo > lastOdo) {
-          const spanKm = targetOdo - lastOdo;
-          const remainingKm = Math.round(targetOdo - currentOdometer);
-          const pct = Math.min(100, Math.max(5, Math.round((usedKm / spanKm) * 100)));
-          const barColor =
-            remainingKm < 0
-              ? "bg-rose-500"
-              : remainingKm <= 500
-                ? "bg-amber-500"
-                : "bg-emerald-500";
-          const statusColor =
-            remainingKm < 0
-              ? "text-rose-700 font-semibold"
-              : remainingKm <= 500
-                ? "text-amber-700 font-semibold"
-                : "text-emerald-700 font-semibold";
+        statusHtml = `<span class="${statusColor}">${
+          remainingKm < 0
+            ? `Lewat ${formatNumber(Math.abs(remainingKm), 0)} km`
+            : `Sisa ${formatNumber(remainingKm, 0)} km`
+        }</span>`;
 
-          statusHtml = `<span class="${statusColor}">${
-            remainingKm < 0
-              ? `Lewat ${formatNumber(Math.abs(remainingKm), 0)} km`
-              : `Sisa ${formatNumber(remainingKm, 0)} km`
-          }</span>`;
+        detailLineHtml = matchedLog
+          ? `<span class="text-slate-500">Servis terakhir ${formatNumber(
+              baseOdo,
+              0
+            )} km • Target ${formatNumber(targetOdo, 0)} km</span>`
+          : `<span class="text-slate-500">Terpakai ${formatNumber(
+              usedKm,
+              0
+            )} / ${formatNumber(intervalKm || spanKm, 0)} km • Target ${formatNumber(
+              targetOdo,
+              0
+            )} km</span>`;
 
-          progressHtml = `
-            <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-              <div class="${barColor} h-full rounded-full" style="width: ${pct}%"></div>
-            </div>
-          `;
-        } else {
-          statusHtml = `<span class="text-slate-600">Terakhir: ${formatNumber(lastOdo, 0)} km (${escapeHtml(
-            formatDateID(matchedLog.logged_at)
-          )})</span>`;
-        }
-      } else if (intervalKm) {
-        statusHtml = `<span class="text-sky-700 font-medium">Interval: tiap ${formatNumber(
-          intervalKm,
+        progressHtml = `
+          <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/70">
+            <div class="${barColor} h-full rounded-full transition-all" style="width: ${pct}%"></div>
+          </div>
+        `;
+      } else if (matchedLog) {
+        statusHtml = `<span class="text-slate-700 font-medium">Terakhir: ${formatNumber(
+          baseOdo,
           0
         )} km</span>`;
+        detailLineHtml = `<span class="text-slate-500">${escapeHtml(
+          formatDateID(matchedLog.logged_at)
+        )} • Berjalan +${formatNumber(usedKm, 0)} km</span>`;
+      } else {
+        statusHtml = `<span class="text-slate-600 font-medium">Odo berjalan: ${formatNumber(
+          runningOdo,
+          0
+        )} km</span>`;
+        detailLineHtml = `<span class="text-slate-400">Belum ada interval baku</span>`;
       }
 
       const quickActionHtml = state.isAdmin
@@ -539,8 +573,19 @@ function renderComponentRulesSection(currentOdometer) {
             }
           </div>
           <div class="mt-3 pt-2 border-t border-slate-200/70 text-xs">
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-2">
               ${statusHtml}
+              ${
+                intervalKm
+                  ? `<span class="text-[11px] text-slate-400">Tiap ${formatNumber(
+                      intervalKm,
+                      0
+                    )} km</span>`
+                  : ""
+              }
+            </div>
+            <div class="mt-0.5 text-[11px]">
+              ${detailLineHtml}
             </div>
             ${progressHtml}
           </div>

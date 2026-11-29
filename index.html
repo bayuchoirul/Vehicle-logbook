@@ -166,13 +166,27 @@
         </div>
       </section>
 
-<!-- Component Rules & Wear Matrix -->
+      <!-- Recent Activity -->
       <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-slate-900">Aktivitas Terbaru</h2>
+          <a href="./logs.html" class="text-xs font-semibold text-sky-600 hover:text-sky-700">
+            Lihat Semua &rarr;
+          </a>
+        </div>
+        <div id="recent-activity-list" class="mt-2 divide-y divide-slate-100"></div>
+      </section>
+
+      <!-- Component Rules & Wear Matrix -->
+      <section
+        id="component-rules-section"
+        class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+      >
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="text-sm font-bold text-slate-900">Aturan &amp; Interval Komponen</h2>
-            <p class="text-xs text-slate-500">
-              Referensi standar perawatan komponen dari katalog Supabase
+            <p id="component-rules-subtitle" class="text-xs text-slate-500">
+              Estimasi keausan &amp; target servis berdasarkan odometer berjalan
             </p>
           </div>
           <div class="flex items-center gap-2">
@@ -195,17 +209,6 @@
           id="component-rules-grid"
           class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
         ></div>
-      </section>
-
-      <!-- Recent Activity -->
-      <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-        <div class="flex items-center justify-between">
-          <h2 class="text-sm font-bold text-slate-900">Aktivitas Terbaru</h2>
-          <a href="./logs.html" class="text-xs font-semibold text-sky-600 hover:text-sky-700">
-            Lihat Semua &rarr;
-          </a>
-        </div>
-        <div id="recent-activity-list" class="mt-2 divide-y divide-slate-100"></div>
       </section>
     </div>
   </main>
