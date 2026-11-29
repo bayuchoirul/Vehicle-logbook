@@ -16,9 +16,10 @@
 
 /**
  * @typedef {Object} FuelPriceOption
+ * @property {string} [id]
  * @property {string} brand
  * @property {string} product_name
- * @property {number | null} [ron]
+ * @property {string | null} [spec_label]
  * @property {number} price_per_liter
  */
 

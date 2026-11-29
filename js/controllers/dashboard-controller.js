@@ -1,6 +1,5 @@
 import { isAdminUser, requireAuth, signOut } from "../services/auth-service.js";
 import {
-  DEFAULT_FUEL_PRICES,
   createFuelLog,
   createMaintenanceLog,
   createVehicle,
@@ -59,7 +58,7 @@ const state = {
   vehicles: [],
   activeVehicleId: "",
   /** @type {import("../types.js").FuelPriceOption[]} */
-  fuelPrices: [...DEFAULT_FUEL_PRICES],
+  fuelPrices: [],
   /** @type {import("../types.js").VehicleComponentRule[]} */
   componentRules: [],
   selectedBadgeFilter: "ALL",
@@ -135,9 +134,10 @@ function applyAdminAccessUI() {
 
 /**
  * @param {string} [preferredName]
- * @returns {import("../types.js").FuelPriceOption}
+ * @returns {import("../types.js").FuelPriceOption | null}
  */
 function resolveDefaultFuelOption(preferredName) {
+  if (!state.fuelPrices.length) return null;
   const target = String(preferredName || "").trim().toLowerCase();
   if (target) {
     const exact = state.fuelPrices.find((p) => p.product_name.toLowerCase() === target);
@@ -146,9 +146,8 @@ function resolveDefaultFuelOption(preferredName) {
     if (partial) return partial;
   }
   return (
-    state.fuelPrices.find((p) => p.product_name === "Pertamax") ||
-    state.fuelPrices[0] ||
-    DEFAULT_FUEL_PRICES[1]
+    state.fuelPrices.find((p) => p.product_name.toLowerCase() === "pertamax") ||
+    state.fuelPrices[0]
   );
 }
 
@@ -158,6 +157,11 @@ function resolveDefaultFuelOption(preferredName) {
  */
 function renderFuelSelectOptions(selectEl, selectedProductName) {
   if (!selectEl) return;
+
+  if (!state.fuelPrices.length) {
+    selectEl.innerHTML = `<option value="Pertamax">Pertamax</option>`;
+    return;
+  }
 
   /** @type {Map<string, import("../types.js").FuelPriceOption[]>} */
   const grouped = new Map();
@@ -176,10 +180,10 @@ function renderFuelSelectOptions(selectEl, selectedProductName) {
         .map((item) => {
           const isSelected = !hasSelection && item.product_name.toLowerCase() === targetLower;
           if (isSelected) hasSelection = true;
-          const ronTag = item.ron ? ` (RON ${item.ron})` : "";
+          const specTag = item.spec_label ? ` (${item.spec_label})` : "";
           return `<option value="${escapeHtml(item.product_name)}" data-price="${
             item.price_per_liter
-          }" ${isSelected ? "selected" : ""}>${escapeHtml(item.product_name)}${ronTag}</option>`;
+          }" ${isSelected ? "selected" : ""}>${escapeHtml(item.product_name)}${specTag}</option>`;
         })
         .join("");
       return `<optgroup label="${escapeHtml(brand)}">${optionsHtml}</optgroup>`;
@@ -442,7 +446,6 @@ function renderComponentRulesSection(currentOdometer) {
       const nameLower = rule.category_name.toLowerCase();
       const shortName = nameLower.split("(")[0].trim();
 
-      // Cari log servis terakhir yang cocok dengan nama komponen ini
       const matchedLog = [...state.maintenanceLogs]
         .sort((a, b) => Number(b.odometer_km) - Number(a.odometer_km))
         .find((m) => {
@@ -1022,16 +1025,20 @@ function bindDashboardEvents() {
 
     const lastFuel = state.fuelLogs[0];
     const defaultFuel = resolveDefaultFuelOption(lastFuel?.fuel_brand || active.fuel_type);
+    const selectedProduct =
+      defaultFuel?.product_name || lastFuel?.fuel_brand || active.fuel_type || "Pertamax";
 
     if (dateInput) dateInput.value = getTodayIsoDate();
     if (odoInput) odoInput.value = String(telemetry.currentOdometer || "");
-    renderFuelSelectOptions(brandSelect, defaultFuel.product_name);
+    renderFuelSelectOptions(brandSelect, selectedProduct);
     if (priceInput) {
-      priceInput.value = String(
-        lastFuel && lastFuel.fuel_brand === defaultFuel.product_name && Number(lastFuel.price_per_liter) > 0
+      const refPrice =
+        lastFuel &&
+        lastFuel.fuel_brand === selectedProduct &&
+        Number(lastFuel.price_per_liter) > 0
           ? lastFuel.price_per_liter
-          : defaultFuel.price_per_liter
-      );
+          : defaultFuel?.price_per_liter || 0;
+      priceInput.value = refPrice > 0 ? String(refPrice) : "";
     }
     if (totalInput) totalInput.value = "";
     if (stationInput && !stationInput.value && lastFuel?.station_name) {
@@ -1458,7 +1465,7 @@ async function initDashboard() {
 
     const [vehicles, fuelPrices, componentRules] = await Promise.all([
       listVehicles(),
-      listFuelPrices(),
+      listFuelPrices().catch(() => []),
       listVehicleComponentRules().catch(() => [])
     ]);
     state.vehicles = vehicles;

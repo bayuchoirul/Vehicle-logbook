@@ -1,36 +1,30 @@
 import { getSupabaseClient } from "../supabase-client.js";
 import { calculateLitersFromCost } from "../utils/metrics.js";
 
-export const DEFAULT_FUEL_PRICES = [
-  { brand: "Pertamina", product_name: "Pertalite", ron: 90, price_per_liter: 10000 },
-  { brand: "Pertamina", product_name: "Pertamax", ron: 92, price_per_liter: 12100 },
-  { brand: "Pertamina", product_name: "Pertamax Green 95", ron: 95, price_per_liter: 13150 },
-  { brand: "Pertamina", product_name: "Pertamax Turbo", ron: 98, price_per_liter: 13500 },
-  { brand: "Shell", product_name: "Shell Super", ron: 92, price_per_liter: 12290 },
-  { brand: "Shell", product_name: "Shell V-Power", ron: 95, price_per_liter: 13340 },
-  { brand: "BP", product_name: "BP 92", ron: 92, price_per_liter: 12290 },
-  { brand: "BP", product_name: "BP Ultimate", ron: 95, price_per_liter: 13340 },
-  { brand: "Vivo", product_name: "Revvo 90", ron: 90, price_per_liter: 11950 },
-  { brand: "Vivo", product_name: "Revvo 92", ron: 92, price_per_liter: 12200 },
-  { brand: "Vivo", product_name: "Revvo 95", ron: 95, price_per_liter: 13200 }
-];
-
+/**
+ * Fetches all fuel product options directly from Supabase public.fuel_prices.
+ *
+ * @returns {Promise<import("../types.js").FuelPriceOption[]>}
+ */
 export async function listFuelPrices() {
-  try {
-    const supabase = await getSupabaseClient();
-    const { data, error } = await supabase
-      .from("fuel_prices")
-      .select("brand, product_name, ron, price_per_liter")
-      .order("brand", { ascending: true })
-      .order("ron", { ascending: true });
+  const supabase = await getSupabaseClient();
+  const { data, error } = await supabase
+    .from("fuel_prices")
+    .select("*")
+    .order("brand", { ascending: true })
+    .order("product_name", { ascending: true });
 
-    if (error || !Array.isArray(data) || data.length === 0) {
-      return [...DEFAULT_FUEL_PRICES];
-    }
-    return data;
-  } catch {
-    return [...DEFAULT_FUEL_PRICES];
+  if (error) {
+    throw new Error(`Gagal memuat daftar harga BBM: ${error.message}`);
   }
+
+  return (data || []).map((row) => ({
+    id: row.id,
+    brand: String(row.brand || "").trim(),
+    product_name: String(row.product_name || "").trim(),
+    spec_label: row.spec_label ? String(row.spec_label).trim() : null,
+    price_per_liter: Number(row.price_per_liter || 0)
+  }));
 }
 
 export async function listVehicles() {
