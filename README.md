@@ -1,8 +1,39 @@
-# Vehicle Logbook (Supabase + Vercel PWA)
+# 🚗 Vehicle Logbook
 
-Aplikasi web progresif (PWA) untuk mencatat konsumsi bahan bakar (`km/L`, `Rp/km`), odometer, dan riwayat servis kendaraan dengan penyimpanan cloud PostgreSQL + Row Level Security di **Supabase**.
+Aplikasi web pencatat riwayat operasional kendaraan berbasis **Progressive Web App (PWA)** yang ringan, cepat, dan modern. Dibangun menggunakan **Vanilla JavaScript (ES Modules)** tanpa *framework* frontend yang berat, dipadukan dengan **Tailwind CSS v4** untuk antarmuka dan **Supabase** sebagai *backend* serta basis data.
 
-## Struktur Proyek
+![Vanilla JS](https://img.shields.io/badge/JavaScript-ES%20Modules-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-v4-38B2AC?style=flat-square&logo=tailwind-css&logoColor=white)
+![Supabase](https://img.shields.io/badge/Backend-Supabase-3ECF8E?style=flat-square&logo=supabase&logoColor=white)
+![PWA](https://img.shields.io/badge/PWA-Ready-5A0FC8?style=flat-square&logo=pwa&logoColor=white)
+![Vercel](https://img.shields.io/badge/Deploy-Vercel-000000?style=flat-square&logo=vercel&logoColor=white)
+
+---
+
+## ✨ Fitur Utama
+
+* **Autentikasi Pengguna:** Sistem pendaftaran dan masuk (*login*) yang terintegrasi dengan Supabase Auth.
+* **Dashboard Ringkasan (`index.html`):** Pemantauan metrik utama kendaraan (total jarak tempuh, riwayat terkini, dan ringkasan operasional) serta formulir pencatatan cepat.
+* **Riwayat Lengkap & Ekspor CSV (`logs.html`):** Tabel riwayat perjalanan dan catatan kendaraan yang terstruktur dengan fitur unduh laporan ke format `.csv`.
+* **Validasi Odometer Otomatis:** Menggunakan *database trigger* di PostgreSQL/Supabase untuk menjaga konsistensi pencatatan angka odometer.
+* **Keamanan Tingkat Baris (RLS):** Isolasi data ketat menggunakan *Row Level Security* Supabase sehingga pengguna hanya dapat mengakses dan mengelola data miliknya sendiri.
+* **Dukungan PWA & Offline Shell:** Dilengkapi `manifest.webmanifest` dan *Service Worker* (`sw.js`) agar aplikasi dapat diinstal di perangkat (*mobile/desktop*) serta tetap memuat kerangka antarmuka saat koneksi terputus.
+
+---
+
+## 🛠️ Tech Stack & Arsitektur
+
+Proyek ini menerapkan pola arsitektur berlapis (*Layered Architecture*) dengan pemisahan tanggung jawab yang jelas antara tampilan (*Views*), pengendali interaksi (*Controllers*), layanan API (*Services*), dan fungsi utilitas (*Utilities*):
+
+* **Frontend:** HTML5 (*Multi-Page Application*), Vanilla JavaScript (ES Modules), Tailwind CSS v4.
+* **Type Checking Tanpa Build Step Kompleks:** Memanfaatkan `jsconfig.json` (`checkJs`) dan anotasi JSDoc pada `js/types.js` untuk menjaga keamanan tipe data di JavaScript murni.
+* **Backend & Database:** Supabase (PostgreSQL, Auth, Row Level Security, Database Triggers).
+* **Testing:** *Test runner* bawaan Node.js (`node:test`) untuk pengujian unit logika kalkulasi tanpa dependensi eksternal.
+* **Deployment:** Dikonfigurasi untuk Vercel (`vercel.json`) dengan injeksi variabel lingkungan otomatis saat proses *build*.
+
+---
+
+## 📁 Struktur Proyek
 
 ```text
 vehicle-logbook/
@@ -40,20 +71,95 @@ vehicle-logbook/
 └── vercel.json
 ```
 
-## Langkah Setup
+---
 
-1. **Jalankan Skema SQL di Supabase:**
-   Buka **Supabase Dashboard → SQL Editor**, salin isi `database/schema.sql`, lalu klik **Run**.
+## 🚀 Prasyarat
 
-2. **Konfigurasi Lokal:**
-   ```bash
-   cp .env.example .env
-   # Isi SUPABASE_URL dan SUPABASE_ANON_KEY di .env
-   npm install
-   npm run build
-   npm test
-   ```
+Sebelum menjalankan proyek ini secara lokal, pastikan Anda telah menyiapkan:
 
-3. **Deploy ke Vercel:**
-   - Tambahkan `SUPABASE_URL` dan `SUPABASE_ANON_KEY` di **Vercel → Project Settings → Environment Variables**.
-   - Push ke GitHub (`git add . && git commit -m "Refactor full codebase" && git push`).
+1. **Node.js** versi `18.x` atau lebih baru (diperlukan untuk dukungan *native* `node:test` dan CLI Tailwind CSS v4).
+2. Akun dan proyek aktif di **[Supabase](https://supabase.com/)**.
+3. Ekstensi *local static server* (seperti VS Code Live Server, `npx serve`, atau sejenisnya).
+
+---
+
+## ⚙️ Instalasi & Konfigurasi Lokal
+
+### 1. Clone Repositori
+```bash
+git clone https://github.com/bayuchoirul/Vehicle-logbook.git
+cd Vehicle-logbook
+```
+
+### 2. Instal Dependensi
+Instal dependensi pengembangan (seperti Tailwind CSS CLI) yang terdaftar pada `package.json`:
+```bash
+npm install
+```
+
+### 3. Konfigurasi Database Supabase
+1. Buka dashboard proyek Anda di **Supabase**.
+2. Masuk ke menu **SQL Editor**.
+3. Salin seluruh isi file `database/schema.sql`, tempel ke editor, lalu jalankan (*Run*) untuk membuat tabel, *trigger* odometer, dan kebijakan *Row Level Security (RLS)*.
+
+### 4. Konfigurasi Environment Variables
+Buat file `.env` di direktori utama (*root*) proyek dan isi kredensial proyek Supabase Anda:
+```env
+SUPABASE_URL=https://your-project-id.supabase.co
+SUPABASE_ANON_KEY=your-public-anon-key
+```
+
+Setelah itu, jalankan skrip generator konfigurasi untuk menghasilkan file `js/config.js`:
+```bash
+node scripts/build-config.js
+```
+
+### 5. Compile Tailwind CSS
+Kompilasi `src/input.css` menjadi `css/styles.css` (sesuaikan dengan skrip pada `package.json` Anda):
+```bash
+npm run build
+# atau secara manual menggunakan Tailwind CLI:
+npx @tailwindcss/cli -i ./src/input.css -o ./css/styles.css
+```
+
+### 6. Jalankan Aplikasi
+Buka direktori proyek menggunakan server HTTP lokal (misalnya `npx serve .`) dan akses melalui peramban di `http://localhost:3000`.
+
+---
+
+## 🧪 Pengujian (Testing)
+
+Proyek ini menggunakan modul bawaan Node.js (`node:test`) untuk menguji akurasi fungsi perhitungan metrik pada `js/utils/metrics.js`. Jalankan pengujian dengan perintah:
+
+```bash
+node --test tests/metrics.test.js
+# atau
+npm test
+```
+
+---
+
+## 🌐 Deployment ke Vercel
+
+Repositori ini telah dilengkapi dengan berkas konfigurasi `vercel.json`. Untuk melakukan *deployment*:
+
+1. Hubungkan repositori GitHub ini ke dasbor **Vercel**.
+2. Tambahkan **Environment Variables** (`SUPABASE_URL` dan `SUPABASE_ANON_KEY`) pada pengaturan proyek Vercel.
+3. Pastikan *Build Command* menjalankan skrip `node scripts/build-config.js` serta kompilasi CSS sebelum proses *deploy* selesai.
+
+---
+
+## 🤝 Kontribusi
+
+Kontribusi selalu terbuka! Jika Anda menemukan *bug* atau memiliki ide peningkatan fitur:
+1. *Fork* repositori ini.
+2. Buat *branch* fitur baru (`git checkout -b fitur/nama-fitur`).
+3. *Commit* perubahan Anda (`git commit -m 'Menambahkan fitur baru'`).
+4. *Push* ke *branch* tersebut (`git push origin fitur/nama-fitur`).
+5. Buat *Pull Request*.
+
+---
+
+## 📄 Lisensi
+
+Proyek ini didistribusikan di bawah lisensi **MIT**. Silakan lihat berkas `LICENSE` (jika tersedia) untuk informasi lebih lanjut.
