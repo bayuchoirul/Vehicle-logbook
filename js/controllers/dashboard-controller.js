@@ -7,6 +7,7 @@ import {
   listFuelLogs,
   listFuelPrices,
   listMaintenanceLogs,
+  listVehicleComponentRules,
   listVehicles,
   updateVehicle
 } from "../services/vehicle-service.js";
@@ -38,6 +39,20 @@ import {
 
 const STORAGE_VEHICLE_KEY = "vehicle_logbook_active_vehicle_id";
 
+const BADGE_LABELS_ID = {
+  ENGINE: "Mesin (Engine)",
+  CVT: "Transmisi CVT",
+  BRAKES: "Sistem Rem",
+  TIRES: "Ban & Roda",
+  SUSPENSION: "Suspensi",
+  ELECTRICAL: "Kelistrikan",
+  FUEL_SYSTEM: "Sistem Bahan Bakar",
+  COOLING: "Pendingin / Radiator",
+  BODY_CABLE: "Kabel & Bodi",
+  IGNITION: "Pengapian",
+  STEERING: "Kemudi / Komstir"
+};
+
 const state = {
   isAdmin: false,
   /** @type {import("../types.js").Vehicle[]} */
@@ -45,6 +60,9 @@ const state = {
   activeVehicleId: "",
   /** @type {import("../types.js").FuelPriceOption[]} */
   fuelPrices: [...DEFAULT_FUEL_PRICES],
+  /** @type {import("../types.js").VehicleComponentRule[]} */
+  componentRules: [],
+  selectedBadgeFilter: "ALL",
   /** @type {import("../types.js").FuelLog[]} */
   fuelLogs: [],
   /** @type {import("../types.js").MaintenanceLog[]} */
@@ -59,6 +77,26 @@ function getTodayIsoDate() {
   const now = new Date();
   const offsetMs = now.getTimezoneOffset() * 60000;
   return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
+}
+
+/**
+ * Maps badge_label from vehicle_component_rules to standard maintenance category keys.
+ *
+ * @param {string} badgeLabel
+ * @param {string} categoryName
+ * @returns {string}
+ */
+function mapRuleToCategoryKey(badgeLabel, categoryName) {
+  const badge = String(badgeLabel || "").toUpperCase();
+  const name = String(categoryName || "").toLowerCase();
+
+  if (name.includes("oli mesin") || name.includes("oli gardan")) return "oil_change";
+  if (badge === "CVT") return "cvt_belt";
+  if (badge === "TIRES") return "tires";
+  if (badge === "BRAKES") return "brakes";
+  if (badge === "ELECTRICAL" || badge === "IGNITION") return "battery";
+  if (badge === "ENGINE" || badge === "FUEL_SYSTEM" || badge === "COOLING") return "tune_up";
+  return "other";
 }
 
 /**
@@ -151,6 +189,52 @@ function renderFuelSelectOptions(selectEl, selectedProductName) {
   selectEl.innerHTML = html;
 }
 
+/**
+ * Populates the maintenance modal category dropdown using vehicle_component_rules if available.
+ *
+ * @param {string} [preselectedRuleId]
+ */
+function renderMaintCategoryOptions(preselectedRuleId) {
+  const select = /** @type {HTMLSelectElement | null} */ (qs("#maint-category"));
+  if (!select) return;
+
+  if (!state.componentRules.length) {
+    select.innerHTML = Object.entries(MAINTENANCE_CATEGORIES)
+      .map(([val, label]) => `<option value="${escapeHtml(val)}">${escapeHtml(label)}</option>`)
+      .join("");
+    return;
+  }
+
+  /** @type {Map<string, import("../types.js").VehicleComponentRule[]>} */
+  const byBadge = new Map();
+  for (const rule of state.componentRules) {
+    const list = byBadge.get(rule.badge_label) || [];
+    list.push(rule);
+    byBadge.set(rule.badge_label, list);
+  }
+
+  const groupsHtml = [...byBadge.entries()]
+    .map(([badge, rules]) => {
+      const groupLabel = BADGE_LABELS_ID[badge] || badge;
+      const optionsHtml = rules
+        .map((r) => {
+          const catKey = mapRuleToCategoryKey(r.badge_label, r.category_name);
+          const interval = r.interval_km ?? DEFAULT_SERVICE_INTERVALS_KM[catKey] ?? "";
+          const isSelected = preselectedRuleId && r.id === preselectedRuleId ? "selected" : "";
+          return `<option value="${escapeHtml(catKey)}" data-rule-id="${escapeHtml(
+            r.id
+          )}" data-rule-name="${escapeHtml(r.category_name)}" data-interval="${escapeHtml(
+            String(interval)
+          )}" ${isSelected}>${escapeHtml(r.category_name)}</option>`;
+        })
+        .join("");
+      return `<optgroup label="${escapeHtml(groupLabel)}">${optionsHtml}</optgroup>`;
+    })
+    .join("");
+
+  select.innerHTML = groupsHtml;
+}
+
 function updateFuelLitersPreview() {
   const totalInput = /** @type {HTMLInputElement | null} */ (qs("#fuel-total"));
   const priceInput = /** @type {HTMLInputElement | null} */ (qs("#fuel-price"));
@@ -179,7 +263,10 @@ function updateMaintIntervalHint() {
   const labelEl = qs("#maint-interval-label");
   if (!categorySelect || !hintBox || !labelEl) return;
 
-  const interval = DEFAULT_SERVICE_INTERVALS_KM[categorySelect.value];
+  const chosenOption = categorySelect.options[categorySelect.selectedIndex];
+  const ruleInterval = Number(chosenOption?.dataset?.interval || 0);
+  const interval =
+    ruleInterval > 0 ? ruleInterval : DEFAULT_SERVICE_INTERVALS_KM[categorySelect.value];
   const baseOdo = Number(String(odoInput?.value || "0").replace(",", "."));
 
   if (!interval || !Number.isFinite(baseOdo) || baseOdo < 0) {
@@ -267,7 +354,6 @@ function renderDashboard() {
         : "Butuh min. 2x full tank";
   }
 
-  // Pisahkan KPI Pengeluaran BBM dan Pengeluaran Servis secara jelas
   if (elTotalCost) {
     const titleEl = elTotalCost.previousElementSibling;
     if (titleEl) titleEl.textContent = "Pengeluaran BBM";
@@ -306,7 +392,159 @@ function renderDashboard() {
   renderMonthlyChart(summarizeMonthlySpend(state.fuelLogs, state.maintenanceLogs, 6));
   renderEfficiencyTrend(vehicle, telemetry);
   renderFuelBrandBreakdown();
+  renderComponentRulesSection(telemetry.currentOdometer);
   renderRecentActivity();
+}
+
+function renderComponentBadgeFilter() {
+  const select = /** @type {HTMLSelectElement | null} */ (qs("#component-badge-filter"));
+  if (!select) return;
+
+  const badges = [...new Set(state.componentRules.map((r) => r.badge_label))];
+  select.innerHTML = [
+    `<option value="ALL">Semua Grup (${state.componentRules.length})</option>`,
+    ...badges.map((badge) => {
+      const label = BADGE_LABELS_ID[badge] || badge;
+      const selected = state.selectedBadgeFilter === badge ? "selected" : "";
+      return `<option value="${escapeHtml(badge)}" ${selected}>${escapeHtml(label)}</option>`;
+    })
+  ].join("");
+}
+
+/**
+ * Renders component rules from Supabase public.vehicle_component_rules
+ * matched against maintenance_logs & currentOdometer.
+ *
+ * @param {number} currentOdometer
+ */
+function renderComponentRulesSection(currentOdometer) {
+  const grid = qs("#component-rules-grid");
+  const countBadge = qs("#component-rules-count");
+  if (!grid) return;
+
+  if (!state.componentRules.length) {
+    if (countBadge) countBadge.textContent = "0 item";
+    grid.innerHTML = `<p class="col-span-full text-sm text-slate-500">Belum ada data di tabel <code>vehicle_component_rules</code>.</p>`;
+    return;
+  }
+
+  const filtered =
+    state.selectedBadgeFilter === "ALL"
+      ? state.componentRules
+      : state.componentRules.filter((r) => r.badge_label === state.selectedBadgeFilter);
+
+  if (countBadge) {
+    countBadge.textContent = `${filtered.length} komponen`;
+  }
+
+  grid.innerHTML = filtered
+    .map((rule) => {
+      const nameLower = rule.category_name.toLowerCase();
+      const shortName = nameLower.split("(")[0].trim();
+
+      // Cari log servis terakhir yang cocok dengan nama komponen ini
+      const matchedLog = [...state.maintenanceLogs]
+        .sort((a, b) => Number(b.odometer_km) - Number(a.odometer_km))
+        .find((m) => {
+          const titleLower = String(m.title || "").toLowerCase();
+          return (
+            titleLower.includes(nameLower) ||
+            (shortName.length >= 5 && titleLower.includes(shortName))
+          );
+        });
+
+      const intervalKm = rule.interval_km;
+      let statusHtml = `<span class="text-slate-400">Belum ada riwayat servis</span>`;
+      let progressHtml = "";
+
+      if (matchedLog) {
+        const lastOdo = Number(matchedLog.odometer_km) || 0;
+        const usedKm = Math.max(0, currentOdometer - lastOdo);
+        const targetOdo =
+          Number(matchedLog.next_due_km) > 0
+            ? Number(matchedLog.next_due_km)
+            : intervalKm
+              ? lastOdo + intervalKm
+              : null;
+
+        if (targetOdo && targetOdo > lastOdo) {
+          const spanKm = targetOdo - lastOdo;
+          const remainingKm = Math.round(targetOdo - currentOdometer);
+          const pct = Math.min(100, Math.max(5, Math.round((usedKm / spanKm) * 100)));
+          const barColor =
+            remainingKm < 0
+              ? "bg-rose-500"
+              : remainingKm <= 500
+                ? "bg-amber-500"
+                : "bg-emerald-500";
+          const statusColor =
+            remainingKm < 0
+              ? "text-rose-700 font-semibold"
+              : remainingKm <= 500
+                ? "text-amber-700 font-semibold"
+                : "text-emerald-700 font-semibold";
+
+          statusHtml = `<span class="${statusColor}">${
+            remainingKm < 0
+              ? `Lewat ${formatNumber(Math.abs(remainingKm), 0)} km`
+              : `Sisa ${formatNumber(remainingKm, 0)} km`
+          }</span>`;
+
+          progressHtml = `
+            <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+              <div class="${barColor} h-full rounded-full" style="width: ${pct}%"></div>
+            </div>
+          `;
+        } else {
+          statusHtml = `<span class="text-slate-600">Terakhir: ${formatNumber(lastOdo, 0)} km (${escapeHtml(
+            formatDateID(matchedLog.logged_at)
+          )})</span>`;
+        }
+      } else if (intervalKm) {
+        statusHtml = `<span class="text-sky-700 font-medium">Interval: tiap ${formatNumber(
+          intervalKm,
+          0
+        )} km</span>`;
+      }
+
+      const quickActionHtml = state.isAdmin
+        ? `<button
+            type="button"
+            data-log-rule-id="${escapeHtml(rule.id)}"
+            class="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-800 transition"
+          >
+            + Servis
+          </button>`
+        : "";
+
+      return `
+        <div class="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+          <div>
+            <div class="flex items-start justify-between gap-2">
+              <span class="rounded-md bg-slate-200/80 px-2 py-0.5 text-[10px] font-bold tracking-wide text-slate-700">
+                ${escapeHtml(rule.badge_label)}
+              </span>
+              ${quickActionHtml}
+            </div>
+            <p class="mt-2 text-sm font-bold text-slate-900">${escapeHtml(rule.category_name)}</p>
+            ${
+              rule.description
+                ? `<p class="mt-0.5 line-clamp-2 text-xs text-slate-500">${escapeHtml(
+                    rule.description
+                  )}</p>`
+                : ""
+            }
+          </div>
+          <div class="mt-3 pt-2 border-t border-slate-200/70 text-xs">
+            <div class="flex items-center justify-between">
+              ${statusHtml}
+            </div>
+            ${progressHtml}
+          </div>
+        </div>
+      `;
+    })
+    .join("");
 }
 
 function renderServiceReminders(reminders) {
@@ -613,6 +851,57 @@ function ensureAdminOrToast() {
   return false;
 }
 
+/**
+ * Opens the maintenance modal, optionally prefilling a rule from vehicle_component_rules.
+ *
+ * @param {string} [preselectedRuleId]
+ */
+function openMaintModalWithRule(preselectedRuleId) {
+  if (!ensureAdminOrToast()) return;
+  const active = getActiveVehicle();
+  if (!active) {
+    showToast("Tambahkan kendaraan terlebih dahulu.", "info");
+    return;
+  }
+
+  setModalError("modal-add-maint", "");
+  const telemetry = summarizeVehicleTelemetry(
+    active,
+    state.fuelLogs,
+    state.maintenanceLogs
+  );
+
+  renderMaintCategoryOptions(preselectedRuleId);
+
+  const dateInput = /** @type {HTMLInputElement | null} */ (qs("#maint-date"));
+  const odoInput = /** @type {HTMLInputElement | null} */ (qs("#maint-odometer"));
+  const titleInput = /** @type {HTMLInputElement | null} */ (
+    qs('#form-add-maint input[name="title"]')
+  );
+  const workshopInput = /** @type {HTMLInputElement | null} */ (qs("#maint-workshop"));
+  const nextDueInput = /** @type {HTMLInputElement | null} */ (qs("#maint-next-due"));
+  const lastMaint = state.maintenanceLogs[0];
+
+  if (dateInput) dateInput.value = getTodayIsoDate();
+  if (odoInput) odoInput.value = String(telemetry.currentOdometer || "");
+  if (nextDueInput) nextDueInput.value = "";
+  if (workshopInput && !workshopInput.value && lastMaint?.workshop_name) {
+    workshopInput.value = lastMaint.workshop_name;
+  }
+
+  if (titleInput) {
+    if (preselectedRuleId) {
+      const rule = state.componentRules.find((r) => r.id === preselectedRuleId);
+      titleInput.value = rule ? rule.category_name : "";
+    } else {
+      titleInput.value = "";
+    }
+  }
+
+  updateMaintIntervalHint();
+  openModal("modal-add-maint");
+}
+
 function bindDashboardEvents() {
   bindModalDismissHandlers();
 
@@ -625,6 +914,26 @@ function bindDashboardEvents() {
     state.activeVehicleId = select.value;
     renderVehicleSelector();
     await loadActiveVehicleData();
+  });
+
+  qs("#component-badge-filter")?.addEventListener("change", (event) => {
+    const select = /** @type {HTMLSelectElement} */ (event.target);
+    state.selectedBadgeFilter = select.value || "ALL";
+    const vehicle = getActiveVehicle();
+    const telemetry = summarizeVehicleTelemetry(
+      vehicle,
+      state.fuelLogs,
+      state.maintenanceLogs
+    );
+    renderComponentRulesSection(telemetry.currentOdometer);
+  });
+
+  qs("#component-rules-grid")?.addEventListener("click", (event) => {
+    const target = /** @type {HTMLElement} */ (event.target);
+    const btn = target.closest("[data-log-rule-id]");
+    if (!btn) return;
+    const ruleId = btn.getAttribute("data-log-rule-id") || "";
+    openMaintModalWithRule(ruleId);
   });
 
   const openVehicleModal = () => {
@@ -758,37 +1067,22 @@ function bindDashboardEvents() {
   });
 
   qs("#btn-open-maint-modal")?.addEventListener("click", () => {
-    if (!ensureAdminOrToast()) return;
-    const active = getActiveVehicle();
-    if (!active) {
-      showToast("Tambahkan kendaraan terlebih dahulu.", "info");
-      openVehicleModal();
-      return;
-    }
-    setModalError("modal-add-maint", "");
-    const telemetry = summarizeVehicleTelemetry(
-      active,
-      state.fuelLogs,
-      state.maintenanceLogs
-    );
-
-    const dateInput = /** @type {HTMLInputElement | null} */ (qs("#maint-date"));
-    const odoInput = /** @type {HTMLInputElement | null} */ (qs("#maint-odometer"));
-    const workshopInput = /** @type {HTMLInputElement | null} */ (qs("#maint-workshop"));
-    const nextDueInput = /** @type {HTMLInputElement | null} */ (qs("#maint-next-due"));
-    const lastMaint = state.maintenanceLogs[0];
-
-    if (dateInput) dateInput.value = getTodayIsoDate();
-    if (odoInput) odoInput.value = String(telemetry.currentOdometer || "");
-    if (nextDueInput) nextDueInput.value = "";
-    if (workshopInput && !workshopInput.value && lastMaint?.workshop_name) {
-      workshopInput.value = lastMaint.workshop_name;
-    }
-    updateMaintIntervalHint();
-    openModal("modal-add-maint");
+    openMaintModalWithRule();
   });
 
-  qs("#maint-category")?.addEventListener("change", updateMaintIntervalHint);
+  qs("#maint-category")?.addEventListener("change", (event) => {
+    const select = /** @type {HTMLSelectElement} */ (event.target);
+    const chosen = select.options[select.selectedIndex];
+    const ruleName = chosen?.dataset?.ruleName;
+    const titleInput = /** @type {HTMLInputElement | null} */ (
+      qs('#form-add-maint input[name="title"]')
+    );
+    if (titleInput && ruleName && !titleInput.value.trim()) {
+      titleInput.value = ruleName;
+    }
+    updateMaintIntervalHint();
+  });
+
   qs("#maint-odometer")?.addEventListener("input", updateMaintIntervalHint);
 
   qs("#btn-apply-maint-interval")?.addEventListener("click", () => {
@@ -1014,7 +1308,6 @@ function bindDashboardEvents() {
         throw new Error("Odometer Terkini tidak boleh lebih kecil dari Odometer Awal.");
       }
 
-      // Simpan nilai Odometer Awal sesuai input user, atau naikkan jika Odometer Terkini diisi lebih besar
       const effectiveInitialOdo =
         parsedCurrentOdo > telemetryBefore.currentOdometer
           ? Math.max(parsedInitialOdo, parsedCurrentOdo)
@@ -1033,7 +1326,6 @@ function bindDashboardEvents() {
         plate_due_date: String(formData.get("plate_due_date") || "") || null
       });
 
-      // Muat ulang daftar kendaraan langsung dari Supabase agar state sinkron 100%
       state.vehicles = await listVehicles();
       if (!state.vehicles.some((item) => item.id === vehicle.id)) {
         state.vehicles = state.vehicles.map((item) =>
@@ -1112,9 +1404,7 @@ function bindDashboardEvents() {
         vehicle_id: state.activeVehicleId,
         logged_at: String(formData.get("logged_at") || ""),
         odometer_km: Number(String(formData.get("odometer_km") || "").replace(",", ".")),
-        category: /** @type {import("../types.js").MaintenanceLog["category"]} */ (
-          String(formData.get("category") || "other")
-        ),
+        category: String(formData.get("category") || "other"),
         title: String(formData.get("title") || ""),
         workshop_name: String(formData.get("workshop_name") || ""),
         total_cost: Number(String(formData.get("total_cost") || "0").replace(",", ".")),
@@ -1166,9 +1456,16 @@ async function initDashboard() {
     applyAdminAccessUI();
     bindDashboardEvents();
 
-    const [vehicles, fuelPrices] = await Promise.all([listVehicles(), listFuelPrices()]);
+    const [vehicles, fuelPrices, componentRules] = await Promise.all([
+      listVehicles(),
+      listFuelPrices(),
+      listVehicleComponentRules().catch(() => [])
+    ]);
     state.vehicles = vehicles;
     state.fuelPrices = fuelPrices;
+    state.componentRules = componentRules;
+
+    renderComponentBadgeFilter();
 
     const savedId = localStorage.getItem(STORAGE_VEHICLE_KEY) || "";
     if (savedId && state.vehicles.some((v) => v.id === savedId)) {

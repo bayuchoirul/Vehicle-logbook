@@ -216,3 +216,40 @@ export async function deleteMaintenanceLog(logId) {
   const { error } = await supabase.from("maintenance_logs").delete().eq("id", logId);
   if (error) throw new Error(error.message);
 }
+
+/**
+ * Fetches component maintenance rules from public.vehicle_component_rules.
+ * Normalizes interval column names (default_max_km / interval_km / recommended_interval_km).
+ *
+ * @returns {Promise<import("../types.js").VehicleComponentRule[]>}
+ */
+export async function listVehicleComponentRules() {
+  const { data, error } = await supabase
+    .from("vehicle_component_rules")
+    .select("*")
+    .order("badge_label", { ascending: true })
+    .order("category_name", { ascending: true });
+
+  if (error) {
+    throw new Error(`Gagal memuat aturan komponen: ${error.message}`);
+  }
+
+  return (data || []).map((row) => {
+    const rawInterval =
+      row.default_max_km ?? row.interval_km ?? row.recommended_interval_km ?? null;
+    const intervalKm =
+      rawInterval !== null && Number.isFinite(Number(rawInterval)) && Number(rawInterval) > 0
+        ? Number(rawInterval)
+        : null;
+
+    return {
+      id: row.id,
+      category_name: String(row.category_name || "").trim(),
+      badge_label: String(row.badge_label || "OTHER").trim().toUpperCase(),
+      description: row.description ? String(row.description).trim() : null,
+      default_max_km: intervalKm,
+      interval_km: intervalKm,
+      recommended_interval_km: intervalKm
+    };
+  });
+}

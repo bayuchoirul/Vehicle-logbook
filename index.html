@@ -166,6 +166,37 @@
         </div>
       </section>
 
+<!-- Component Rules & Wear Matrix -->
+      <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Aturan &amp; Interval Komponen</h2>
+            <p class="text-xs text-slate-500">
+              Referensi standar perawatan komponen dari katalog Supabase
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select
+              id="component-badge-filter"
+              aria-label="Filter grup komponen"
+              class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 focus:border-sky-500 focus:outline-none"
+            >
+              <option value="ALL">Semua Grup</option>
+            </select>
+            <span
+              id="component-rules-count"
+              class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700"
+            >
+              0 item
+            </span>
+          </div>
+        </div>
+        <div
+          id="component-rules-grid"
+          class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+        ></div>
+      </section>
+
       <!-- Recent Activity -->
       <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <div class="flex items-center justify-between">
