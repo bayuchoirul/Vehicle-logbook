@@ -1,87 +1,101 @@
-import { getSupabaseClient } from "../supabase-client.js";
+import { getSupabaseClient } from "./supabase-client.js";
 import { calculateLitersFromCost } from "../utils/metrics.js";
 
 /**
- * Fetches all fuel product options directly from Supabase public.fuel_prices.
+ * Retrieves the currently authenticated Supabase user ID.
  *
- * @returns {Promise<import("../types.js").FuelPriceOption[]>}
+ * @param {ReturnType<typeof getSupabaseClient>} supabase
+ * @returns {Promise<string>}
  */
-export async function listFuelPrices() {
-  const supabase = await getSupabaseClient();
-  const { data, error } = await supabase
-    .from("fuel_prices")
-    .select("*")
-    .order("brand", { ascending: true })
-    .order("product_name", { ascending: true });
-
-  if (error) {
-    throw new Error(`Gagal memuat daftar harga BBM: ${error.message}`);
+async function getAuthenticatedUserId(supabase) {
+  const { data, error } = await supabase.auth.getUser();
+  if (error) throw error;
+  const userId = data?.user?.id;
+  if (!userId) {
+    throw new Error("Sesi login tidak ditemukan. Silakan masuk ulang.");
   }
-
-  return (data || []).map((row) => ({
-    id: row.id,
-    brand: String(row.brand || "").trim(),
-    product_name: String(row.product_name || "").trim(),
-    spec_label: row.spec_label ? String(row.spec_label).trim() : null,
-    price_per_liter: Number(row.price_per_liter || 0)
-  }));
+  return userId;
 }
 
+/**
+ * @returns {Promise<import("../types.js").Vehicle[]>}
+ */
 export async function listVehicles() {
-  const supabase = await getSupabaseClient();
+  const supabase = getSupabaseClient();
   const { data, error } = await supabase
     .from("vehicles")
     .select("*")
     .order("created_at", { ascending: true });
 
-  if (error) throw new Error(error.message);
+  if (error) throw error;
   return data || [];
 }
 
 /**
  * @param {Partial<import("../types.js").Vehicle>} payload
+ * @returns {Promise<import("../types.js").Vehicle>}
  */
 export async function createVehicle(payload) {
-  const supabase = await getSupabaseClient();
-  const {
-    data: { user }
-  } = await supabase.auth.getUser();
+  const supabase = getSupabaseClient();
+  const userId = await getAuthenticatedUserId(supabase);
+
+  const row = {
+    user_id: userId,
+    name: String(payload.name || "").trim(),
+    vehicle_type: payload.vehicle_type || "matic",
+    plate_number: payload.plate_number ? String(payload.plate_number).trim() : null,
+    brand_model: payload.brand_model ? String(payload.brand_model).trim() : null,
+    fuel_type: payload.fuel_type || "Pertamax",
+    tank_capacity_liters: Number(payload.tank_capacity_liters ?? 3.7),
+    initial_odometer_km: Number(payload.initial_odometer_km ?? 0),
+    tax_due_date: payload.tax_due_date || null,
+    plate_due_date: payload.plate_due_date || null
+  };
 
   const { data, error } = await supabase
     .from("vehicles")
-    .insert({
-      ...payload,
-      user_id: user?.id
-    })
-    .select("*")
+    .insert(row)
+    .select()
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) throw error;
   return data;
 }
 
 /**
  * @param {string} vehicleId
  * @param {Partial<import("../types.js").Vehicle>} updates
+ * @returns {Promise<import("../types.js").Vehicle>}
  */
 export async function updateVehicle(vehicleId, updates) {
-  const supabase = await getSupabaseClient();
+  const supabase = getSupabaseClient();
   const { data, error } = await supabase
     .from("vehicles")
     .update(updates)
     .eq("id", vehicleId)
-    .select("*")
+    .select()
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) throw error;
   return data;
 }
 
 /**
  * @param {string} vehicleId
+ * @returns {Promise<void>}
+ */
+export async function deleteVehicle(vehicleId) {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.from("vehicles").delete().eq("id", vehicleId);
+  if (error) throw error;
+}
+
+/**
+ * @param {string} vehicleId
+ * @returns {Promise<import("../types.js").FuelLog[]>}
  */
 export async function listFuelLogs(vehicleId) {
-  const supabase = await getSupabaseClient();
+  const supabase = getSupabaseClient();
   const { data, error } = await supabase
     .from("fuel_logs")
     .select("*")
@@ -89,76 +103,83 @@ export async function listFuelLogs(vehicleId) {
     .order("logged_at", { ascending: false })
     .order("odometer_km", { ascending: false });
 
-  if (error) throw new Error(error.message);
+  if (error) throw error;
   return data || [];
 }
 
 /**
  * @param {Partial<import("../types.js").FuelLog>} payload
+ * @returns {Promise<import("../types.js").FuelLog>}
  */
 export async function createFuelLog(payload) {
-  const supabase = await getSupabaseClient();
-  const liters = calculateLitersFromCost(
-    Number(payload.total_cost || 0),
-    Number(payload.price_per_liter || 0)
-  );
+  const supabase = getSupabaseClient();
+  const userId = await getAuthenticatedUserId(supabase);
+
+  const totalCost = Number(payload.total_cost) || 0;
+  const pricePerLiter = Number(payload.price_per_liter) || 0;
+  const computedLiters =
+    Number(payload.liters) > 0
+      ? Number(payload.liters)
+      : calculateLitersFromCost(totalCost, pricePerLiter);
+
+  const row = {
+    user_id: userId,
+    vehicle_id: payload.vehicle_id,
+    logged_at: payload.logged_at,
+    odometer_km: Number(payload.odometer_km) || 0,
+    liters: computedLiters,
+    total_cost: totalCost,
+    price_per_liter: pricePerLiter > 0 ? pricePerLiter : null,
+    fuel_brand: payload.fuel_brand || "Pertamax",
+    station_name: payload.station_name ? String(payload.station_name).trim() : null,
+    is_full_tank: Boolean(payload.is_full_tank),
+    notes: payload.notes ? String(payload.notes).trim() : null
+  };
 
   const { data, error } = await supabase
     .from("fuel_logs")
-    .insert({
-      ...payload,
-      liters
-    })
-    .select("*")
+    .insert(row)
+    .select()
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) throw error;
   return data;
 }
 
 /**
  * @param {string} logId
  * @param {Partial<import("../types.js").FuelLog>} updates
+ * @returns {Promise<import("../types.js").FuelLog>}
  */
 export async function updateFuelLog(logId, updates) {
-  const supabase = await getSupabaseClient();
-  const nextUpdates = { ...updates };
-
-  if (
-    nextUpdates.total_cost !== undefined &&
-    nextUpdates.price_per_liter !== undefined
-  ) {
-    nextUpdates.liters = calculateLitersFromCost(
-      Number(nextUpdates.total_cost || 0),
-      Number(nextUpdates.price_per_liter || 0)
-    );
-  }
-
+  const supabase = getSupabaseClient();
   const { data, error } = await supabase
     .from("fuel_logs")
-    .update(nextUpdates)
+    .update(updates)
     .eq("id", logId)
-    .select("*")
+    .select()
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) throw error;
   return data;
 }
 
 /**
  * @param {string} logId
+ * @returns {Promise<void>}
  */
 export async function deleteFuelLog(logId) {
-  const supabase = await getSupabaseClient();
+  const supabase = getSupabaseClient();
   const { error } = await supabase.from("fuel_logs").delete().eq("id", logId);
-  if (error) throw new Error(error.message);
+  if (error) throw error;
 }
 
 /**
  * @param {string} vehicleId
+ * @returns {Promise<import("../types.js").MaintenanceLog[]>}
  */
 export async function listMaintenanceLogs(vehicleId) {
-  const supabase = await getSupabaseClient();
+  const supabase = getSupabaseClient();
   const { data, error } = await supabase
     .from("maintenance_logs")
     .select("*")
@@ -166,89 +187,100 @@ export async function listMaintenanceLogs(vehicleId) {
     .order("logged_at", { ascending: false })
     .order("odometer_km", { ascending: false });
 
-  if (error) throw new Error(error.message);
+  if (error) throw error;
   return data || [];
 }
 
 /**
  * @param {Partial<import("../types.js").MaintenanceLog>} payload
+ * @returns {Promise<import("../types.js").MaintenanceLog>}
  */
 export async function createMaintenanceLog(payload) {
-  const supabase = await getSupabaseClient();
+  const supabase = getSupabaseClient();
+  const userId = await getAuthenticatedUserId(supabase);
+
+  const row = {
+    user_id: userId,
+    vehicle_id: payload.vehicle_id,
+    logged_at: payload.logged_at,
+    odometer_km: Number(payload.odometer_km) || 0,
+    category: payload.category || "other",
+    title: String(payload.title || "").trim(),
+    workshop_name: payload.workshop_name ? String(payload.workshop_name).trim() : null,
+    total_cost: Number(payload.total_cost) || 0,
+    next_due_km:
+      payload.next_due_km !== null &&
+      payload.next_due_km !== undefined &&
+      Number(payload.next_due_km) > 0
+        ? Number(payload.next_due_km)
+        : null,
+    notes: payload.notes ? String(payload.notes).trim() : null
+  };
+
   const { data, error } = await supabase
     .from("maintenance_logs")
-    .insert(payload)
-    .select("*")
+    .insert(row)
+    .select()
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) throw error;
   return data;
 }
 
 /**
  * @param {string} logId
  * @param {Partial<import("../types.js").MaintenanceLog>} updates
+ * @returns {Promise<import("../types.js").MaintenanceLog>}
  */
 export async function updateMaintenanceLog(logId, updates) {
-  const supabase = await getSupabaseClient();
+  const supabase = getSupabaseClient();
   const { data, error } = await supabase
     .from("maintenance_logs")
     .update(updates)
     .eq("id", logId)
-    .select("*")
+    .select()
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) throw error;
   return data;
 }
 
 /**
  * @param {string} logId
+ * @returns {Promise<void>}
  */
 export async function deleteMaintenanceLog(logId) {
-  const supabase = await getSupabaseClient();
+  const supabase = getSupabaseClient();
   const { error } = await supabase.from("maintenance_logs").delete().eq("id", logId);
-  if (error) throw new Error(error.message);
+  if (error) throw error;
 }
 
 /**
- * Fetches component maintenance rules from public.vehicle_component_rules.
- * Normalizes vehicle_type ('all' | 'matic' | 'bebek') and interval column names.
- *
+ * @returns {Promise<import("../types.js").FuelPriceOption[]>}
+ */
+export async function listFuelPrices() {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase
+    .from("fuel_prices")
+    .select("*")
+    .order("brand", { ascending: true })
+    .order("price_per_liter", { ascending: true });
+
+  if (error) throw error;
+  return data || [];
+}
+
+/**
  * @returns {Promise<import("../types.js").VehicleComponentRule[]>}
  */
 export async function listVehicleComponentRules() {
-  const supabase = await getSupabaseClient();
+  const supabase = getSupabaseClient();
   const { data, error } = await supabase
     .from("vehicle_component_rules")
     .select("*")
     .order("badge_label", { ascending: true })
     .order("category_name", { ascending: true });
 
-  if (error) {
-    throw new Error(`Gagal memuat aturan komponen: ${error.message}`);
-  }
-
-  return (data || []).map((row) => {
-    const rawInterval =
-      row.default_max_km ?? row.interval_km ?? row.recommended_interval_km ?? null;
-    const intervalKm =
-      rawInterval !== null && Number.isFinite(Number(rawInterval)) && Number(rawInterval) > 0
-        ? Number(rawInterval)
-        : null;
-
-    const rawType = String(row.vehicle_type || "all").trim().toLowerCase();
-    const vehicleType = rawType === "matic" || rawType === "bebek" ? rawType : "all";
-
-    return {
-      id: row.id,
-      vehicle_type: vehicleType,
-      category_name: String(row.category_name || "").trim(),
-      badge_label: String(row.badge_label || "OTHER").trim().toUpperCase(),
-      description: row.description ? String(row.description).trim() : null,
-      default_max_km: intervalKm,
-      interval_km: intervalKm,
-      recommended_interval_km: intervalKm
-    };
-  });
+  if (error) throw error;
+  return data || [];
 }
