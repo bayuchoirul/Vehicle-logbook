@@ -128,7 +128,6 @@ const state = {
   fuelPrices: [],
   /** @type {import("../types.js").VehicleComponentRule[]} */
   componentRules: [],
-  selectedVehicleTypeFilter: "AUTO",
   selectedBadgeFilter: "ALL",
   /** @type {import("../types.js").FuelLog[]} */
   fuelLogs: [],
@@ -141,7 +140,7 @@ function getActiveVehicle() {
 }
 
 /**
- * Resolves vehicle type ('matic' | 'bebek') from explicit field first,
+ * Resolves vehicle type ('matic' | 'bebek') from explicit profile field first,
  * falling back to keyword inference from name/brand_model.
  *
  * @param {string} [name]
@@ -175,21 +174,22 @@ function getVehicleMotorType(vehicle) {
 }
 
 /**
- * Returns rules filtered by active vehicle type ('matic' | 'bebek' | 'ALL').
+ * Returns component rules strictly filtered by the active vehicle's profile type
+ * ('matic' | 'bebek') plus universal ('all' | 'umum') rules.
  *
  * @returns {import("../types.js").VehicleComponentRule[]}
  */
 function getRulesForActiveVehicleType() {
-  const mode = state.selectedVehicleTypeFilter;
-  if (mode === "ALL") return state.componentRules;
-
-  const targetType = mode === "AUTO" ? getVehicleMotorType(getActiveVehicle()) : mode;
-  if (targetType === "matic" || targetType === "bebek") {
-    return state.componentRules.filter(
-      (r) => r.vehicle_type === "all" || r.vehicle_type === targetType
+  const targetType = getVehicleMotorType(getActiveVehicle());
+  return state.componentRules.filter((r) => {
+    const ruleType = String(r.vehicle_type || "all").trim().toLowerCase();
+    return (
+      ruleType === "all" ||
+      ruleType === "umum" ||
+      ruleType === "" ||
+      ruleType === targetType
     );
-  }
-  return state.componentRules;
+  });
 }
 
 function getTodayIsoDate() {
@@ -314,7 +314,7 @@ function renderFuelSelectOptions(selectEl, selectedProductName) {
 }
 
 /**
- * Populates the maintenance modal category dropdown using rules matching the active vehicle type.
+ * Populates the maintenance modal category dropdown using rules matching the active vehicle's profile type.
  *
  * @param {string} [preselectedRuleId]
  */
@@ -529,15 +529,15 @@ function renderComponentBadgeFilter() {
   const select = /** @type {HTMLSelectElement | null} */ (qs("#component-badge-filter"));
   if (!select) return;
 
-  const typeFilteredRules = getRulesForActiveVehicleType();
-  const badges = [...new Set(typeFilteredRules.map((r) => r.badge_label))];
+  const profileRules = getRulesForActiveVehicleType();
+  const badges = [...new Set(profileRules.map((r) => r.badge_label))];
 
   if (state.selectedBadgeFilter !== "ALL" && !badges.includes(state.selectedBadgeFilter)) {
     state.selectedBadgeFilter = "ALL";
   }
 
   select.innerHTML = [
-    `<option value="ALL">Semua Grup (${typeFilteredRules.length})</option>`,
+    `<option value="ALL">Semua Grup (${profileRules.length})</option>`,
     ...badges.map((badge) => {
       const label = BADGE_LABELS_ID[badge] || badge;
       const selected = state.selectedBadgeFilter === badge ? "selected" : "";
@@ -548,7 +548,8 @@ function renderComponentBadgeFilter() {
 
 /**
  * Renders component rules from Supabase public.vehicle_component_rules
- * calibrated against the vehicle's type (matic/bebek), running odometer & maintenance_logs.
+ * directly filtered by the active vehicle profile's type ('matic' | 'bebek'),
+ * calibrated against running odometer & maintenance_logs.
  *
  * @param {number} currentOdometer
  */
@@ -562,19 +563,11 @@ function renderComponentRulesSection(currentOdometer) {
   const initialOdo = Number(vehicle?.initial_odometer_km ?? 0);
   const runningOdo = Math.max(Number(currentOdometer) || 0, initialOdo);
 
-  const effectiveType =
-    state.selectedVehicleTypeFilter === "AUTO"
-      ? getVehicleMotorType(vehicle)
-      : state.selectedVehicleTypeFilter;
-  const typeLabelText =
-    effectiveType === "matic"
-      ? "Motor Matic"
-      : effectiveType === "bebek"
-        ? "Motor Bebek"
-        : "Semua Jenis Motor";
+  const motorType = getVehicleMotorType(vehicle);
+  const typeLabelText = motorType === "bebek" ? "Motor Bebek" : "Motor Matic";
 
   if (subtitleEl) {
-    subtitleEl.innerHTML = `Jenis: <strong class="text-slate-700">${escapeHtml(
+    subtitleEl.innerHTML = `Profil kendaraan: <strong class="text-slate-700">${escapeHtml(
       typeLabelText
     )}</strong> • Odometer berjalan: <strong class="text-slate-700 tabular-nums">${formatNumber(
       runningOdo,
@@ -582,18 +575,20 @@ function renderComponentRulesSection(currentOdometer) {
     )} km</strong>`;
   }
 
-  const byType = getRulesForActiveVehicleType();
+  const profileRules = getRulesForActiveVehicleType();
 
-  if (!byType.length) {
+  if (!profileRules.length) {
     if (countBadge) countBadge.textContent = "0 item";
-    grid.innerHTML = `<p class="col-span-full text-sm text-slate-500">Belum ada data di tabel <code>vehicle_component_rules</code>.</p>`;
+    grid.innerHTML = `<p class="col-span-full text-sm text-slate-500">Belum ada komponen untuk ${escapeHtml(
+      typeLabelText
+    )} di tabel <code>vehicle_component_rules</code>.</p>`;
     return;
   }
 
   const filtered =
     state.selectedBadgeFilter === "ALL"
-      ? byType
-      : byType.filter((r) => r.badge_label === state.selectedBadgeFilter);
+      ? profileRules
+      : profileRules.filter((r) => r.badge_label === state.selectedBadgeFilter);
 
   if (countBadge) {
     countBadge.textContent = `${filtered.length} komponen`;
@@ -689,7 +684,8 @@ function renderComponentRulesSection(currentOdometer) {
         detailLineHtml = `<span class="text-slate-400">Belum ada interval baku</span>`;
       }
 
-      const typeInfo = VEHICLE_TYPE_BADGE[rule.vehicle_type] || VEHICLE_TYPE_BADGE.all;
+      const normalizedRuleType = String(rule.vehicle_type || "all").trim().toLowerCase();
+      const typeInfo = VEHICLE_TYPE_BADGE[normalizedRuleType] || VEHICLE_TYPE_BADGE.all;
 
       const quickActionHtml = state.isAdmin
         ? `<button
@@ -1112,26 +1108,9 @@ function bindDashboardEvents() {
   qs("#vehicle-selector")?.addEventListener("change", async (event) => {
     const select = /** @type {HTMLSelectElement} */ (event.target);
     state.activeVehicleId = select.value;
-    state.selectedVehicleTypeFilter = "AUTO";
-    const typeFilterEl = /** @type {HTMLSelectElement | null} */ (
-      qs("#component-vehicle-type-filter")
-    );
-    if (typeFilterEl) typeFilterEl.value = "AUTO";
+    state.selectedBadgeFilter = "ALL";
     renderVehicleSelector();
     await loadActiveVehicleData();
-  });
-
-  qs("#component-vehicle-type-filter")?.addEventListener("change", (event) => {
-    const select = /** @type {HTMLSelectElement} */ (event.target);
-    state.selectedVehicleTypeFilter = select.value || "AUTO";
-    renderComponentBadgeFilter();
-    const vehicle = getActiveVehicle();
-    const telemetry = summarizeVehicleTelemetry(
-      vehicle,
-      state.fuelLogs,
-      state.maintenanceLogs
-    );
-    renderComponentRulesSection(telemetry.currentOdometer);
   });
 
   qs("#component-badge-filter")?.addEventListener("change", (event) => {
@@ -1489,6 +1468,7 @@ function bindDashboardEvents() {
 
       state.vehicles.push({ ...created, vehicle_type: created.vehicle_type || vehicleType });
       state.activeVehicleId = created.id;
+      state.selectedBadgeFilter = "ALL";
       form.reset();
       closeModal("modal-add-vehicle");
       renderVehicleSelector();

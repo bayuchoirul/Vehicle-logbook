@@ -181,39 +181,29 @@
         <div id="recent-activity-list" class="mt-2 divide-y divide-slate-100"></div>
       </section>
 
-      <!-- Component Rules & Wear Matrix -->
+      <!-- Component Rules & Wear Matrix (Auto-filtered by Vehicle Profile Type) -->
       <section
         id="component-rules-section"
         class="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5"
       >
-        <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div class="min-w-0">
             <h2 class="text-sm font-bold text-slate-900">Aturan &amp; Interval Komponen</h2>
             <p id="component-rules-subtitle" class="mt-0.5 text-xs text-slate-500 break-words">
-              Estimasi keausan &amp; target servis berdasarkan odometer berjalan
+              Estimasi keausan &amp; target servis berdasarkan profil kendaraan
             </p>
           </div>
-          <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-            <select
-              id="component-vehicle-type-filter"
-              aria-label="Filter jenis motor"
-              class="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700 focus:border-sky-500 focus:outline-none sm:w-auto sm:px-3 sm:py-1.5"
-            >
-              <option value="AUTO">Otomatis (Sesuai Motor)</option>
-              <option value="matic">Motor Matic</option>
-              <option value="bebek">Motor Bebek</option>
-              <option value="ALL">Semua Jenis Motor</option>
-            </select>
+          <div class="flex flex-wrap items-center gap-2 sm:shrink-0">
             <select
               id="component-badge-filter"
               aria-label="Filter grup komponen"
-              class="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700 focus:border-sky-500 focus:outline-none sm:w-auto sm:px-3 sm:py-1.5"
+              class="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 focus:border-sky-500 focus:outline-none sm:flex-initial sm:py-1.5"
             >
               <option value="ALL">Semua Grup</option>
             </select>
             <span
               id="component-rules-count"
-              class="col-span-2 w-fit rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 sm:col-span-1"
+              class="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 tabular-nums"
             >
               0 item
             </span>
