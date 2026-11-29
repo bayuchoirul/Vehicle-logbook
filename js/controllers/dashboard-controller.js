@@ -141,17 +141,38 @@ function getActiveVehicle() {
 }
 
 /**
- * Infers whether a vehicle is 'matic', 'bebek', or 'all' from its name/brand_model.
+ * Resolves vehicle type ('matic' | 'bebek') from explicit field first,
+ * falling back to keyword inference from name/brand_model.
  *
- * @param {import("../types.js").Vehicle | null} vehicle
- * @returns {"matic" | "bebek" | "all"}
+ * @param {string} [name]
+ * @param {string | null} [brandModel]
+ * @param {string | null} [explicitType]
+ * @returns {"matic" | "bebek"}
  */
-function detectVehicleType(vehicle) {
-  if (!vehicle) return "all";
-  const text = `${vehicle.name || ""} ${vehicle.brand_model || ""}`.toLowerCase();
-  if (MATIC_KEYWORDS.some((kw) => text.includes(kw))) return "matic";
-  if (BEBEK_KEYWORDS.some((kw) => text.includes(kw))) return "bebek";
-  return "all";
+function inferMotorType(name, brandModel, explicitType) {
+  const normalized = String(explicitType || "").trim().toLowerCase();
+  if (normalized === "matic" || normalized === "bebek") {
+    return normalized;
+  }
+  const text = `${name || ""} ${brandModel || ""}`.toLowerCase();
+  if (BEBEK_KEYWORDS.some((kw) => new RegExp(`\\b${kw}\\b`, "i").test(text) || text.includes(kw))) {
+    // Hindari salah deteksi kata umum jika ada keyword bebek spesifik
+    const hasExactBebek = BEBEK_KEYWORDS.some((kw) => text.includes(kw));
+    if (hasExactBebek) return "bebek";
+  }
+  if (MATIC_KEYWORDS.some((kw) => text.includes(kw))) {
+    return "matic";
+  }
+  return "matic";
+}
+
+/**
+ * @param {import("../types.js").Vehicle | null} vehicle
+ * @returns {"matic" | "bebek"}
+ */
+function getVehicleMotorType(vehicle) {
+  if (!vehicle) return "matic";
+  return inferMotorType(vehicle.name, vehicle.brand_model, vehicle.vehicle_type);
 }
 
 /**
@@ -163,7 +184,7 @@ function getRulesForActiveVehicleType() {
   const mode = state.selectedVehicleTypeFilter;
   if (mode === "ALL") return state.componentRules;
 
-  const targetType = mode === "AUTO" ? detectVehicleType(getActiveVehicle()) : mode;
+  const targetType = mode === "AUTO" ? getVehicleMotorType(getActiveVehicle()) : mode;
   if (targetType === "matic" || targetType === "bebek") {
     return state.componentRules.filter(
       (r) => r.vehicle_type === "all" || r.vehicle_type === targetType
@@ -421,9 +442,8 @@ function renderVehicleSelector() {
 
   const active = getActiveVehicle();
   if (metaBadge && active) {
-    const detected = detectVehicleType(active);
-    const typeLabel =
-      detected === "matic" ? "Matic" : detected === "bebek" ? "Bebek" : "Motor";
+    const motorType = getVehicleMotorType(active);
+    const typeLabel = motorType === "bebek" ? "Bebek" : "Matic";
     metaBadge.textContent = `${typeLabel} • ${active.fuel_type || "Pertamax"} • Tangki ${formatLiters(
       active.tank_capacity_liters ?? 3.7
     )}`;
@@ -545,17 +565,17 @@ function renderComponentRulesSection(currentOdometer) {
 
   const effectiveType =
     state.selectedVehicleTypeFilter === "AUTO"
-      ? detectVehicleType(vehicle)
+      ? getVehicleMotorType(vehicle)
       : state.selectedVehicleTypeFilter;
   const typeLabelText =
     effectiveType === "matic"
       ? "Motor Matic"
       : effectiveType === "bebek"
         ? "Motor Bebek"
-        : "Semua Motor";
+        : "Semua Jenis Motor";
 
   if (subtitleEl) {
-    subtitleEl.innerHTML = `Mode: <strong class="text-slate-700">${escapeHtml(
+    subtitleEl.innerHTML = `Jenis: <strong class="text-slate-700">${escapeHtml(
       typeLabelText
     )}</strong> • Odometer berjalan: <strong class="text-slate-700">${formatNumber(
       runningOdo,
@@ -1093,6 +1113,11 @@ function bindDashboardEvents() {
   qs("#vehicle-selector")?.addEventListener("change", async (event) => {
     const select = /** @type {HTMLSelectElement} */ (event.target);
     state.activeVehicleId = select.value;
+    state.selectedVehicleTypeFilter = "AUTO";
+    const typeFilterEl = /** @type {HTMLSelectElement | null} */ (
+      qs("#component-vehicle-type-filter")
+    );
+    if (typeFilterEl) typeFilterEl.value = "AUTO";
     renderVehicleSelector();
     await loadActiveVehicleData();
   });
@@ -1130,9 +1155,20 @@ function bindDashboardEvents() {
     openMaintModalWithRule(ruleId);
   });
 
+  // Auto-suggest jenis motor (matic / bebek) saat mengetik nama kendaraan di modal Tambah
+  qs("#add-vehicle-name")?.addEventListener("input", (event) => {
+    const nameInput = /** @type {HTMLInputElement} */ (event.target);
+    const typeSelect = /** @type {HTMLSelectElement | null} */ (qs("#add-vehicle-type"));
+    if (typeSelect && nameInput.value.trim()) {
+      typeSelect.value = inferMotorType(nameInput.value, "", "");
+    }
+  });
+
   const openVehicleModal = () => {
     if (!ensureAdminOrToast()) return;
     setModalError("modal-add-vehicle", "");
+    const typeSelect = /** @type {HTMLSelectElement | null} */ (qs("#add-vehicle-type"));
+    if (typeSelect) typeSelect.value = "matic";
     renderFuelSelectOptions(
       /** @type {HTMLSelectElement | null} */ (qs("#vehicle-fuel-type")),
       "Pertamax"
@@ -1159,6 +1195,10 @@ function bindDashboardEvents() {
     );
 
     /** @type {HTMLInputElement | null} */ (qs("#edit-vehicle-name")).value = vehicle.name || "";
+    const typeSelect = /** @type {HTMLSelectElement | null} */ (qs("#edit-vehicle-type"));
+    if (typeSelect) {
+      typeSelect.value = getVehicleMotorType(vehicle);
+    }
     /** @type {HTMLInputElement | null} */ (qs("#edit-vehicle-plate")).value =
       vehicle.plate_number || "";
     /** @type {HTMLInputElement | null} */ (qs("#edit-vehicle-tank")).value = String(
@@ -1437,8 +1477,10 @@ function bindDashboardEvents() {
 
     try {
       const formData = new FormData(form);
+      const vehicleType = String(formData.get("vehicle_type") || "matic") === "bebek" ? "bebek" : "matic";
       const created = await createVehicle({
         name: String(formData.get("name") || ""),
+        vehicle_type: vehicleType,
         plate_number: String(formData.get("plate_number") || ""),
         fuel_type: String(formData.get("fuel_type") || "Pertamax"),
         tank_capacity_liters: Number(formData.get("tank_capacity_liters") || 3.7),
@@ -1447,7 +1489,7 @@ function bindDashboardEvents() {
         plate_due_date: String(formData.get("plate_due_date") || "") || null
       });
 
-      state.vehicles.push(created);
+      state.vehicles.push({ ...created, vehicle_type: created.vehicle_type || vehicleType });
       state.activeVehicleId = created.id;
       form.reset();
       closeModal("modal-add-vehicle");
@@ -1477,6 +1519,7 @@ function bindDashboardEvents() {
 
     try {
       const formData = new FormData(form);
+      const vehicleType = String(formData.get("vehicle_type") || "matic") === "bebek" ? "bebek" : "matic";
       const telemetryBefore = summarizeVehicleTelemetry(
         vehicle,
         state.fuelLogs,
@@ -1513,6 +1556,7 @@ function bindDashboardEvents() {
 
       const updated = await updateVehicle(vehicle.id, {
         name: String(formData.get("name") || "").trim(),
+        vehicle_type: vehicleType,
         plate_number: String(formData.get("plate_number") || "").trim(),
         brand_model: String(formData.get("brand_model") || "").trim(),
         fuel_type: String(formData.get("fuel_type") || "Pertamax"),
@@ -1525,11 +1569,11 @@ function bindDashboardEvents() {
       });
 
       state.vehicles = await listVehicles();
-      if (!state.vehicles.some((item) => item.id === vehicle.id)) {
-        state.vehicles = state.vehicles.map((item) =>
-          item.id === vehicle.id ? { ...item, ...updated } : item
-        );
-      }
+      state.vehicles = state.vehicles.map((item) =>
+        item.id === vehicle.id
+          ? { ...item, ...updated, vehicle_type: updated.vehicle_type || vehicleType }
+          : item
+      );
 
       renderVehicleSelector();
       renderDashboard();

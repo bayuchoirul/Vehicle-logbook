@@ -3,6 +3,7 @@
  * @property {string} id
  * @property {string} user_id
  * @property {string} name
+ * @property {"matic" | "bebek" | string} [vehicle_type]
  * @property {string | null} [plate_number]
  * @property {string | null} [brand_model]
  * @property {string | null} [fuel_type]
