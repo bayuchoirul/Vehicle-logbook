@@ -5,7 +5,8 @@
   "cleanUrls": true,
   "rewrites": [
     { "source": "/login", "destination": "/login.html" },
-    { "source": "/logs", "destination": "/logs.html" }
+    { "source": "/logs", "destination": "/logs.html" },
+    { "source": "/favicon.ico", "destination": "/favicon.svg" }
   ],
   "headers": [
     {
