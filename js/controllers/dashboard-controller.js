@@ -626,6 +626,12 @@ function bindDashboardEvents() {
     }
 
     setModalError("modal-edit-vehicle", "");
+    const telemetry = summarizeVehicleTelemetry(
+      vehicle,
+      state.fuelLogs,
+      state.maintenanceLogs
+    );
+
     /** @type {HTMLInputElement | null} */ (qs("#edit-vehicle-name")).value = vehicle.name || "";
     /** @type {HTMLInputElement | null} */ (qs("#edit-vehicle-plate")).value =
       vehicle.plate_number || "";
@@ -634,6 +640,20 @@ function bindDashboardEvents() {
     );
     /** @type {HTMLInputElement | null} */ (qs("#edit-vehicle-brand-model")).value =
       vehicle.brand_model || "";
+
+    const initialOdoInput = /** @type {HTMLInputElement | null} */ (
+      qs("#edit-vehicle-initial-odo")
+    );
+    const currentOdoInput = /** @type {HTMLInputElement | null} */ (
+      qs("#edit-vehicle-current-odo")
+    );
+    if (initialOdoInput) {
+      initialOdoInput.value = String(vehicle.initial_odometer_km ?? 0);
+    }
+    if (currentOdoInput) {
+      currentOdoInput.value = String(telemetry.currentOdometer ?? vehicle.initial_odometer_km ?? 0);
+    }
+
     /** @type {HTMLInputElement | null} */ (qs("#edit-vehicle-tax-due")).value =
       vehicle.tax_due_date ? String(vehicle.tax_due_date).slice(0, 10) : "";
     /** @type {HTMLInputElement | null} */ (qs("#edit-vehicle-plate-due")).value =
@@ -942,6 +962,38 @@ function bindDashboardEvents() {
 
     try {
       const formData = new FormData(form);
+      const telemetryBefore = summarizeVehicleTelemetry(
+        vehicle,
+        state.fuelLogs,
+        state.maintenanceLogs
+      );
+
+      const initialOdoRaw = String(formData.get("initial_odometer_km") || "").trim();
+      const currentOdoRaw = String(formData.get("current_odometer_km") || "").trim();
+
+      const parsedInitialOdo = initialOdoRaw
+        ? Number(initialOdoRaw.replace(",", "."))
+        : Number(vehicle.initial_odometer_km ?? 0);
+      const parsedCurrentOdo = currentOdoRaw
+        ? Number(currentOdoRaw.replace(",", "."))
+        : telemetryBefore.currentOdometer;
+
+      if (
+        !Number.isFinite(parsedInitialOdo) ||
+        parsedInitialOdo < 0 ||
+        !Number.isFinite(parsedCurrentOdo) ||
+        parsedCurrentOdo < 0
+      ) {
+        throw new Error("Nilai odometer harus berupa angka valid (>= 0).");
+      }
+
+      // Odometer terkini dihitung dari max(initial_odometer_km, log tertinggi).
+      // Jika user menaikkan Odometer Terkini secara manual, simpan ke initial_odometer_km.
+      const effectiveInitialOdo =
+        parsedCurrentOdo !== telemetryBefore.currentOdometer
+          ? Math.max(parsedInitialOdo, parsedCurrentOdo)
+          : parsedInitialOdo;
+
       const updated = await updateVehicle(vehicle.id, {
         name: String(formData.get("name") || "").trim(),
         plate_number: String(formData.get("plate_number") || "").trim(),
@@ -950,6 +1002,7 @@ function bindDashboardEvents() {
         tank_capacity_liters: Number(
           String(formData.get("tank_capacity_liters") || "3.7").replace(",", ".")
         ),
+        initial_odometer_km: effectiveInitialOdo,
         tax_due_date: String(formData.get("tax_due_date") || "") || null,
         plate_due_date: String(formData.get("plate_due_date") || "") || null
       });
