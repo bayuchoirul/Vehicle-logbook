@@ -1,6 +1,19 @@
 import { getSupabaseClient } from "../supabase-client.js";
 
 /**
+ * Checks whether the authenticated Supabase user holds the 'admin' role
+ * inside immutable app_metadata.
+ *
+ * @param {import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm").User | null | undefined} user
+ * @returns {boolean}
+ */
+export function isAdminUser(user) {
+  if (!user) return false;
+  const appRole = String(user.app_metadata?.role || "").trim().toLowerCase();
+  return appRole === "admin";
+}
+
+/**
  * @param {unknown} error
  * @param {string} fallback
  * @returns {Error}

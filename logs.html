@@ -75,6 +75,125 @@
       <div id="maint-logs-list" class="divide-y divide-slate-100"></div>
     </section>
   </main>
+  <!-- Modal: Edit Log BBM (Admin Only) -->
+  <div
+    id="modal-edit-fuel"
+    data-modal-backdrop
+    class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/50 p-4"
+  >
+    <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">Edit Catatan BBM</h3>
+        <button type="button" data-close-modal="modal-edit-fuel" class="text-slate-400 hover:text-slate-700">&times;</button>
+      </div>
+      <div data-modal-error class="mt-3 hidden rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700"></div>
+      <form id="form-edit-fuel" class="mt-4 space-y-3">
+        <input type="hidden" id="edit-fuel-id" name="id" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-700">Tanggal *</label>
+            <input id="edit-fuel-date" name="logged_at" type="date" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-700">Odometer (km) *</label>
+            <input id="edit-fuel-odometer" name="odometer_km" type="number" step="0.1" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-700">Produk BBM *</label>
+            <input id="edit-fuel-brand" name="fuel_brand" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-700">Harga / Liter (Rp) *</label>
+            <input id="edit-fuel-price" name="price_per_liter" type="number" step="1" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-700">Total Bayar (Rp) *</label>
+            <input id="edit-fuel-total" name="total_cost" type="number" step="1" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-700">Nama SPBU</label>
+            <input id="edit-fuel-station" name="station_name" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <label class="flex items-center gap-2 text-xs font-medium text-slate-700">
+          <input id="edit-fuel-full" type="checkbox" name="is_full_tank" class="rounded border-slate-300 text-sky-600" />
+          Isi penuh (Full Tank)
+        </label>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="modal-edit-fuel" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700">Batal</button>
+          <button type="submit" id="btn-submit-edit-fuel" class="rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-700">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Log Servis (Admin Only) -->
+  <div
+    id="modal-edit-maint"
+    data-modal-backdrop
+    class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/50 p-4"
+  >
+    <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">Edit Catatan Servis</h3>
+        <button type="button" data-close-modal="modal-edit-maint" class="text-slate-400 hover:text-slate-700">&times;</button>
+      </div>
+      <div data-modal-error class="mt-3 hidden rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700"></div>
+      <form id="form-edit-maint" class="mt-4 space-y-3">
+        <input type="hidden" id="edit-maint-id" name="id" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-700">Tanggal *</label>
+            <input id="edit-maint-date" name="logged_at" type="date" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-700">Odometer (km) *</label>
+            <input id="edit-maint-odometer" name="odometer_km" type="number" step="0.1" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-700">Kategori *</label>
+            <select id="edit-maint-category" name="category" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              <option value="oil_change">Ganti Oli Mesin / Gardan</option>
+              <option value="cvt_belt">Servis CVT / V-Belt / Roller</option>
+              <option value="tires">Ban &amp; Tekanan Angin</option>
+              <option value="brakes">Kampas &amp; Minyak Rem</option>
+              <option value="battery">Aki &amp; Kelistrikan</option>
+              <option value="tune_up">Tune Up &amp; Injeksi</option>
+              <option value="other">Lainnya</option>
+            </select>
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-700">Biaya (Rp) *</label>
+            <input id="edit-maint-cost" name="total_cost" type="number" step="1" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-medium text-slate-700">Pekerjaan / Komponen *</label>
+          <input id="edit-maint-title" name="title" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-700">Bengkel</label>
+            <input id="edit-maint-workshop" name="workshop_name" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-slate-700">Target Servis Berikutnya (km)</label>
+            <input id="edit-maint-next-due" name="next_due_km" type="number" step="1" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="modal-edit-maint" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700">Batal</button>
+          <button type="submit" id="btn-submit-edit-maint" class="rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-600">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <script type="module" src="./js/controllers/logbook-controller.js"></script>
 </body>

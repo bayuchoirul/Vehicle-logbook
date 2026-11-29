@@ -1,4 +1,4 @@
-import { requireAuth, signOut } from "../services/auth-service.js";
+import { isAdminUser, requireAuth, signOut } from "../services/auth-service.js";
 import {
   DEFAULT_FUEL_PRICES,
   createFuelLog,
@@ -39,6 +39,7 @@ import {
 const STORAGE_VEHICLE_KEY = "vehicle_logbook_active_vehicle_id";
 
 const state = {
+  isAdmin: false,
   /** @type {import("../types.js").Vehicle[]} */
   vehicles: [],
   activeVehicleId: "",
@@ -58,6 +59,40 @@ function getTodayIsoDate() {
   const now = new Date();
   const offsetMs = now.getTimezoneOffset() * 60000;
   return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
+}
+
+/**
+ * Displays the user's email along with an Admin / Read-Only badge in the header.
+ *
+ * @param {string} email
+ */
+function renderUserRoleHeader(email) {
+  const emailEl = qs("#user-email");
+  if (!emailEl) return;
+
+  const badge = state.isAdmin
+    ? `<span class="ml-1.5 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">Admin</span>`
+    : `<span class="ml-1.5 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">Read-Only</span>`;
+
+  emailEl.innerHTML = `${escapeHtml(email || "")}${badge}`;
+}
+
+/**
+ * Hides all write/edit controls on the dashboard when the signed-in user is not an Admin.
+ */
+function applyAdminAccessUI() {
+  const adminControlSelectors = [
+    "#btn-open-edit-vehicle-modal",
+    "#btn-open-vehicle-modal",
+    "#btn-empty-add-vehicle",
+    "#btn-open-fuel-modal",
+    "#btn-open-maint-modal"
+  ];
+
+  for (const selector of adminControlSelectors) {
+    const el = qs(selector);
+    if (el) el.classList.toggle("hidden", !state.isAdmin);
+  }
 }
 
 /**
@@ -176,6 +211,7 @@ function renderVehicleSelector() {
     emptyBanner?.classList.remove("hidden");
     dashboardMain?.classList.add("hidden");
     if (metaBadge) metaBadge.textContent = "0 Kendaraan";
+    applyAdminAccessUI();
     return;
   }
 
@@ -196,6 +232,8 @@ function renderVehicleSelector() {
       active.tank_capacity_liters ?? 3.7
     )}`;
   }
+
+  applyAdminAccessUI();
 }
 
 function renderDashboard() {
@@ -281,15 +319,16 @@ function renderServiceReminders(reminders) {
             ? `Sudah Dibayar (${item.daysRemaining} hari lagi)`
             : `${item.daysRemaining} hari lagi`;
 
-      const actionBtnHtml = item.canPay
-        ? `<button
-            type="button"
-            data-pay-tax="${escapeHtml(item.kind)}"
-            class="shrink-0 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700 transition"
-          >
-            Sudah Bayar
-          </button>`
-        : "";
+      const actionBtnHtml =
+        state.isAdmin && item.canPay
+          ? `<button
+              type="button"
+              data-pay-tax="${escapeHtml(item.kind)}"
+              class="shrink-0 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700 transition"
+            >
+              Sudah Bayar
+            </button>`
+          : "";
 
       return `
         <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5">
@@ -492,9 +531,10 @@ function renderRecentActivity() {
 
 /**
  * Automatically persists reconciled tax_due_date / plate_due_date to the vehicle row
- * if a payment log was already recorded in maintenance_logs.
+ * if a payment log was already recorded in maintenance_logs (Admin only).
  */
 async function syncVehicleTaxDatesFromLogs() {
+  if (!state.isAdmin) return;
   const vehicle = getActiveVehicle();
   if (!vehicle) return;
 
@@ -519,7 +559,7 @@ async function syncVehicleTaxDatesFromLogs() {
         v.id === vehicle.id ? { ...v, ...updated } : v
       );
     } catch {
-      // Tetap tampilkan hasil rekonsiliasi lokal meskipun gagal update latar belakang
+      // Tetap tampilkan hasil rekonsiliasi lokal meskipun update latar belakang gagal
     }
   }
 }
@@ -544,6 +584,12 @@ async function loadActiveVehicleData() {
   renderDashboard();
 }
 
+function ensureAdminOrToast() {
+  if (state.isAdmin) return true;
+  showToast("Akses ditolak: hanya user Admin yang dapat mengubah data.", "error");
+  return false;
+}
+
 function bindDashboardEvents() {
   bindModalDismissHandlers();
 
@@ -559,6 +605,7 @@ function bindDashboardEvents() {
   });
 
   const openVehicleModal = () => {
+    if (!ensureAdminOrToast()) return;
     setModalError("modal-add-vehicle", "");
     renderFuelSelectOptions(
       /** @type {HTMLSelectElement | null} */ (qs("#vehicle-fuel-type")),
@@ -570,6 +617,7 @@ function bindDashboardEvents() {
   qs("#btn-empty-add-vehicle")?.addEventListener("click", openVehicleModal);
 
   qs("#btn-open-edit-vehicle-modal")?.addEventListener("click", () => {
+    if (!ensureAdminOrToast()) return;
     const vehicle = getActiveVehicle();
     if (!vehicle) {
       showToast("Tambahkan kendaraan terlebih dahulu.", "info");
@@ -599,6 +647,7 @@ function bindDashboardEvents() {
   });
 
   qs("#btn-open-fuel-modal")?.addEventListener("click", () => {
+    if (!ensureAdminOrToast()) return;
     const active = getActiveVehicle();
     if (!active) {
       showToast("Tambahkan kendaraan terlebih dahulu.", "info");
@@ -666,6 +715,7 @@ function bindDashboardEvents() {
   });
 
   qs("#btn-open-maint-modal")?.addEventListener("click", () => {
+    if (!ensureAdminOrToast()) return;
     const active = getActiveVehicle();
     if (!active) {
       showToast("Tambahkan kendaraan terlebih dahulu.", "info");
@@ -711,6 +761,7 @@ function bindDashboardEvents() {
     const target = /** @type {HTMLElement} */ (event.target);
     const btn = target.closest("[data-pay-tax]");
     if (!btn) return;
+    if (!ensureAdminOrToast()) return;
 
     const kind = btn.getAttribute("data-pay-tax") === "plate" ? "plate" : "tax";
     const vehicle = getActiveVehicle();
@@ -766,6 +817,8 @@ function bindDashboardEvents() {
 
   qs("#form-pay-tax")?.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (!ensureAdminOrToast()) return;
+
     setModalError("modal-pay-tax", "");
     const vehicle = getActiveVehicle();
     if (!vehicle) return;
@@ -840,6 +893,8 @@ function bindDashboardEvents() {
 
   qs("#form-add-vehicle")?.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (!ensureAdminOrToast()) return;
+
     setModalError("modal-add-vehicle", "");
     const form = /** @type {HTMLFormElement} */ (event.target);
     const submitBtn = /** @type {HTMLButtonElement | null} */ (qs("#btn-submit-vehicle"));
@@ -875,6 +930,8 @@ function bindDashboardEvents() {
 
   qs("#form-edit-vehicle")?.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (!ensureAdminOrToast()) return;
+
     setModalError("modal-edit-vehicle", "");
     const vehicle = getActiveVehicle();
     if (!vehicle) return;
@@ -915,6 +972,8 @@ function bindDashboardEvents() {
 
   qs("#form-add-fuel")?.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (!ensureAdminOrToast()) return;
+
     setModalError("modal-add-fuel", "");
     const form = /** @type {HTMLFormElement} */ (event.target);
     const submitBtn = /** @type {HTMLButtonElement | null} */ (qs("#btn-submit-fuel"));
@@ -954,6 +1013,8 @@ function bindDashboardEvents() {
 
   qs("#form-add-maint")?.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (!ensureAdminOrToast()) return;
+
     setModalError("modal-add-maint", "");
     const form = /** @type {HTMLFormElement} */ (event.target);
     const submitBtn = /** @type {HTMLButtonElement | null} */ (qs("#btn-submit-maint"));
@@ -1015,9 +1076,10 @@ async function initDashboard() {
   handleUrlAuthErrors();
   try {
     const user = await requireAuth("./login.html");
-    const userEmailEl = qs("#user-email");
-    if (userEmailEl) userEmailEl.textContent = user.email || "";
+    state.isAdmin = isAdminUser(user);
 
+    renderUserRoleHeader(user.email || "");
+    applyAdminAccessUI();
     bindDashboardEvents();
 
     const [vehicles, fuelPrices] = await Promise.all([listVehicles(), listFuelPrices()]);
