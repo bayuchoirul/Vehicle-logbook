@@ -156,7 +156,6 @@ function inferMotorType(name, brandModel, explicitType) {
   }
   const text = `${name || ""} ${brandModel || ""}`.toLowerCase();
   if (BEBEK_KEYWORDS.some((kw) => new RegExp(`\\b${kw}\\b`, "i").test(text) || text.includes(kw))) {
-    // Hindari salah deteksi kata umum jika ada keyword bebek spesifik
     const hasExactBebek = BEBEK_KEYWORDS.some((kw) => text.includes(kw));
     if (hasExactBebek) return "bebek";
   }
@@ -501,7 +500,7 @@ function renderDashboard() {
 
     const row1 = elFuelCost.parentElement;
     if (row1) {
-      row1.innerHTML = `<strong id="kpi-fuel-cost" class="text-2xl font-bold text-amber-600">${escapeHtml(
+      row1.innerHTML = `<strong id="kpi-fuel-cost" class="text-xl font-bold text-amber-600 tabular-nums break-words sm:text-2xl">${escapeHtml(
         formatIDR(telemetry.totalMaintenanceCost)
       )}</strong>`;
     }
@@ -509,7 +508,7 @@ function renderDashboard() {
   if (elMaintCost) {
     const row2 = elMaintCost.parentElement;
     if (row2) {
-      row2.innerHTML = `Total Gabungan: <strong id="kpi-maint-cost" class="text-slate-900">${escapeHtml(
+      row2.innerHTML = `Total Gabungan: <strong id="kpi-maint-cost" class="text-slate-900 tabular-nums">${escapeHtml(
         formatIDR(telemetry.totalSpend)
       )}</strong>`;
     }
@@ -577,7 +576,7 @@ function renderComponentRulesSection(currentOdometer) {
   if (subtitleEl) {
     subtitleEl.innerHTML = `Jenis: <strong class="text-slate-700">${escapeHtml(
       typeLabelText
-    )}</strong> • Odometer berjalan: <strong class="text-slate-700">${formatNumber(
+    )}</strong> • Odometer berjalan: <strong class="text-slate-700 tabular-nums">${formatNumber(
       runningOdo,
       0
     )} km</strong>`;
@@ -650,18 +649,18 @@ function renderComponentRulesSection(currentOdometer) {
                 ? "text-emerald-700 font-semibold"
                 : "text-sky-700 font-semibold";
 
-        statusHtml = `<span class="${statusColor}">${
+        statusHtml = `<span class="${statusColor} tabular-nums">${
           remainingKm < 0
             ? `Lewat ${formatNumber(Math.abs(remainingKm), 0)} km`
             : `Sisa ${formatNumber(remainingKm, 0)} km`
         }</span>`;
 
         detailLineHtml = matchedLog
-          ? `<span class="text-slate-500">Servis terakhir ${formatNumber(
+          ? `<span class="text-slate-500 tabular-nums">Servis terakhir ${formatNumber(
               baseOdo,
               0
             )} km • Target ${formatNumber(targetOdo, 0)} km</span>`
-          : `<span class="text-slate-500">Terpakai ${formatNumber(
+          : `<span class="text-slate-500 tabular-nums">Terpakai ${formatNumber(
               usedKm,
               0
             )} / ${formatNumber(intervalKm || spanKm, 0)} km • Target ${formatNumber(
@@ -675,15 +674,15 @@ function renderComponentRulesSection(currentOdometer) {
           </div>
         `;
       } else if (matchedLog) {
-        statusHtml = `<span class="text-slate-700 font-medium">Terakhir: ${formatNumber(
+        statusHtml = `<span class="text-slate-700 font-medium tabular-nums">Terakhir: ${formatNumber(
           baseOdo,
           0
         )} km</span>`;
-        detailLineHtml = `<span class="text-slate-500">${escapeHtml(
+        detailLineHtml = `<span class="text-slate-500 tabular-nums">${escapeHtml(
           formatDateID(matchedLog.logged_at)
         )} • Berjalan +${formatNumber(usedKm, 0)} km</span>`;
       } else {
-        statusHtml = `<span class="text-slate-600 font-medium">Odo berjalan: ${formatNumber(
+        statusHtml = `<span class="text-slate-600 font-medium tabular-nums">Odo berjalan: ${formatNumber(
           runningOdo,
           0
         )} km</span>`;
@@ -703,41 +702,41 @@ function renderComponentRulesSection(currentOdometer) {
         : "";
 
       return `
-        <div class="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-          <div>
+        <div class="flex min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+          <div class="min-w-0">
             <div class="flex items-start justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-1.5">
+              <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                 <span class="rounded-md px-2 py-0.5 text-[10px] font-bold tracking-wide ${typeInfo.cls}">
                   ${escapeHtml(typeInfo.label)}
                 </span>
-                <span class="rounded-md bg-slate-200/80 px-2 py-0.5 text-[10px] font-bold tracking-wide text-slate-700">
+                <span class="rounded-md bg-slate-200/80 px-2 py-0.5 text-[10px] font-bold tracking-wide text-slate-700 break-all">
                   ${escapeHtml(rule.badge_label)}
                 </span>
               </div>
               ${quickActionHtml}
             </div>
-            <p class="mt-2 text-sm font-bold text-slate-900">${escapeHtml(rule.category_name)}</p>
+            <p class="mt-2 text-sm font-bold text-slate-900 break-words">${escapeHtml(rule.category_name)}</p>
             ${
               rule.description
-                ? `<p class="mt-0.5 line-clamp-2 text-xs text-slate-500">${escapeHtml(
+                ? `<p class="mt-0.5 line-clamp-2 text-xs text-slate-500 break-words">${escapeHtml(
                     rule.description
                   )}</p>`
                 : ""
             }
           </div>
-          <div class="mt-3 pt-2 border-t border-slate-200/70 text-xs">
-            <div class="flex items-center justify-between gap-2">
+          <div class="mt-3 border-t border-slate-200/70 pt-2 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
               ${statusHtml}
               ${
                 intervalKm
-                  ? `<span class="text-[11px] text-slate-400">Tiap ${formatNumber(
+                  ? `<span class="text-[11px] text-slate-400 tabular-nums">Tiap ${formatNumber(
                       intervalKm,
                       0
                     )} km</span>`
                   : ""
               }
             </div>
-            <div class="mt-0.5 text-[11px]">
+            <div class="mt-0.5 text-[11px] break-words">
               ${detailLineHtml}
             </div>
             ${progressHtml}
@@ -790,13 +789,13 @@ function renderServiceReminders(reminders) {
           : "";
 
       return `
-        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5">
-          <div>
-            <p class="text-sm font-semibold text-slate-800">${escapeHtml(item.label)}</p>
+        <div class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-semibold text-slate-800 break-words">${escapeHtml(item.label)}</p>
             <p class="text-xs text-slate-500">Jatuh tempo: ${escapeHtml(formatDateID(item.dueDate))}</p>
           </div>
-          <div class="flex items-center gap-2">
-            <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${badgeClass}">
+          <div class="flex flex-wrap items-center justify-between gap-2 sm:shrink-0 sm:justify-end">
+            <span class="rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${badgeClass}">
               ${escapeHtml(statusText)}
             </span>
             ${actionBtnHtml}
@@ -815,12 +814,12 @@ function renderServiceReminders(reminders) {
         ? `Lewat ${formatNumber(Math.abs(item.remainingKm), 0)} km`
         : `Sisa ${formatNumber(item.remainingKm, 0)} km`;
       return `
-        <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5">
-          <div>
-            <p class="text-sm font-semibold text-slate-800">${escapeHtml(item.title)}</p>
-            <p class="text-xs text-slate-500">Target servis: ${formatNumber(item.nextDueKm, 0)} km</p>
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 sm:flex-nowrap sm:gap-3">
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-semibold text-slate-800 break-words">${escapeHtml(item.title)}</p>
+            <p class="text-xs text-slate-500 tabular-nums">Target servis: ${formatNumber(item.nextDueKm, 0)} km</p>
           </div>
-          <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${badgeClass}">
+          <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${badgeClass}">
             ${escapeHtml(statusText)}
           </span>
         </div>
@@ -842,10 +841,10 @@ function renderMonthlyChart(buckets) {
       const fuelPct = Math.round((b.fuel / maxTotal) * 100);
       const maintPct = Math.round((b.maintenance / maxTotal) * 100);
       return `
-        <div class="space-y-1">
-          <div class="flex items-center justify-between text-xs">
-            <span class="font-medium text-slate-600">${escapeHtml(b.label)}</span>
-            <span class="font-semibold text-slate-800">
+        <div class="min-w-0 space-y-1">
+          <div class="flex flex-col gap-0.5 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+            <span class="shrink-0 font-semibold text-slate-700">${escapeHtml(b.label)}</span>
+            <span class="font-semibold text-slate-800 tabular-nums break-words">
               <span class="text-sky-700">BBM ${escapeHtml(formatIDR(b.fuel))}</span> •
               <span class="text-amber-700">Servis ${escapeHtml(formatIDR(b.maintenance))}</span>
             </span>
@@ -891,13 +890,13 @@ function renderEfficiencyTrend(vehicle, telemetry) {
       const isBest = pt.km_per_liter === bestKmpl && recentPoints.length > 1;
       const barColor = isBest ? "bg-emerald-500" : "bg-sky-500";
       return `
-        <div class="space-y-1">
-          <div class="flex items-center justify-between text-xs">
-            <span class="text-slate-600">
+        <div class="min-w-0 space-y-1">
+          <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-xs">
+            <span class="min-w-0 text-slate-600 tabular-nums">
               ${escapeHtml(formatDateID(pt.logged_at))}
               <span class="text-slate-400">(${formatNumber(pt.distance_km, 0)} km / ${formatLiters(pt.liters_used)})</span>
             </span>
-            <span class="font-bold ${isBest ? "text-emerald-700" : "text-slate-900"}">
+            <span class="shrink-0 font-bold tabular-nums ${isBest ? "text-emerald-700" : "text-slate-900"}">
               ${formatNumber(pt.km_per_liter, 2)} km/L
             </span>
           </div>
@@ -923,14 +922,14 @@ function renderFuelBrandBreakdown() {
   container.innerHTML = rows
     .map(
       (row) => `
-      <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
-        <div>
-          <p class="text-sm font-semibold text-slate-900">${escapeHtml(row.brand)}</p>
-          <p class="text-xs text-slate-500">
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 sm:flex-nowrap sm:gap-3">
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-semibold text-slate-900 break-words">${escapeHtml(row.brand)}</p>
+          <p class="text-xs text-slate-500 tabular-nums break-words">
             ${row.fillCount}x isi • ${formatLiters(row.totalLiters)} • Rata-rata ${escapeHtml(formatIDR(row.avgPricePerLiter))}/L
           </p>
         </div>
-        <p class="shrink-0 text-sm font-bold text-slate-900">${escapeHtml(formatIDR(row.totalCost))}</p>
+        <p class="shrink-0 text-sm font-bold text-slate-900 tabular-nums">${escapeHtml(formatIDR(row.totalCost))}</p>
       </div>
     `
     )
@@ -976,15 +975,15 @@ function renderRecentActivity() {
   container.innerHTML = combined
     .map(
       (item) => `
-      <div class="flex items-center justify-between gap-3 py-3">
-        <div class="min-w-0">
+      <div class="flex items-start justify-between gap-2.5 py-3 sm:items-center sm:gap-3">
+        <div class="min-w-0 flex-1">
           <div class="flex items-center gap-2">
-            <span class="rounded-md px-2 py-0.5 text-[11px] font-semibold ${item.badgeClass}">${item.kind}</span>
+            <span class="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold ${item.badgeClass}">${item.kind}</span>
             <p class="truncate text-sm font-semibold text-slate-800">${escapeHtml(item.title)}</p>
           </div>
-          <p class="mt-0.5 text-xs text-slate-500">${escapeHtml(formatDateID(item.logged_at))} • ${formatNumber(item.odometer_km, 0)} km • ${escapeHtml(item.subtitle)}</p>
+          <p class="mt-0.5 text-xs text-slate-500 tabular-nums break-words">${escapeHtml(formatDateID(item.logged_at))} • ${formatNumber(item.odometer_km, 0)} km • ${escapeHtml(item.subtitle)}</p>
         </div>
-        <p class="shrink-0 text-sm font-semibold text-slate-900">${escapeHtml(formatIDR(item.cost))}</p>
+        <p class="shrink-0 text-sm font-semibold text-slate-900 tabular-nums">${escapeHtml(formatIDR(item.cost))}</p>
       </div>
     `
     )
@@ -1155,7 +1154,6 @@ function bindDashboardEvents() {
     openMaintModalWithRule(ruleId);
   });
 
-  // Auto-suggest jenis motor (matic / bebek) saat mengetik nama kendaraan di modal Tambah
   qs("#add-vehicle-name")?.addEventListener("input", (event) => {
     const nameInput = /** @type {HTMLInputElement} */ (event.target);
     const typeSelect = /** @type {HTMLSelectElement | null} */ (qs("#add-vehicle-type"));
