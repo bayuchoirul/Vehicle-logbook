@@ -267,18 +267,38 @@ function renderDashboard() {
         : "Butuh min. 2x full tank";
   }
 
-  if (elTotalCost) elTotalCost.textContent = formatIDR(telemetry.totalSpend);
+  // Pisahkan KPI Pengeluaran BBM dan Pengeluaran Servis secara jelas
+  if (elTotalCost) {
+    const titleEl = elTotalCost.previousElementSibling;
+    if (titleEl) titleEl.textContent = "Pengeluaran BBM";
+    elTotalCost.textContent = formatIDR(telemetry.totalFuelCost);
+  }
   if (elCostPerKm) {
-    elCostPerKm.textContent =
-      telemetry.costPerKm !== null ? `${formatIDR(telemetry.costPerKm)} / km` : "Rp — / km";
+    const fuelPerKmText =
+      telemetry.fuelCostPerKm !== null ? `${formatIDR(telemetry.fuelCostPerKm)} / km` : "Rp — / km";
+    elCostPerKm.textContent = `${formatLiters(telemetry.totalFuelLiters)} • ${fuelPerKmText}`;
   }
 
   if (elFuelCost) {
-    elFuelCost.textContent = `${formatIDR(telemetry.totalFuelCost)} (${formatLiters(
-      telemetry.totalFuelLiters
-    )})`;
+    const cardContainer = elFuelCost.closest(".rounded-2xl");
+    const cardTitle = cardContainer?.querySelector("p:first-child");
+    if (cardTitle) cardTitle.textContent = "Pengeluaran Servis";
+
+    const row1 = elFuelCost.parentElement;
+    if (row1) {
+      row1.innerHTML = `<strong id="kpi-fuel-cost" class="text-2xl font-bold text-amber-600">${escapeHtml(
+        formatIDR(telemetry.totalMaintenanceCost)
+      )}</strong>`;
+    }
   }
-  if (elMaintCost) elMaintCost.textContent = formatIDR(telemetry.totalMaintenanceCost);
+  if (elMaintCost) {
+    const row2 = elMaintCost.parentElement;
+    if (row2) {
+      row2.innerHTML = `Total Gabungan: <strong id="kpi-maint-cost" class="text-slate-900">${escapeHtml(
+        formatIDR(telemetry.totalSpend)
+      )}</strong>`;
+    }
+  }
 
   renderServiceReminders(
     summarizeServiceReminders(state.maintenanceLogs, telemetry.currentOdometer)
@@ -311,12 +331,13 @@ function renderServiceReminders(reminders) {
             ? "bg-emerald-100 text-emerald-700"
             : "bg-sky-100 text-sky-700";
 
+      // Jika sudah dibayar, tampilkan "Sudah Dibayar" tanpa angka sisa hari
       const statusText = item.overdue
         ? `Terlambat ${Math.abs(item.daysRemaining)} hari`
         : item.daysRemaining === 0
           ? "Jatuh tempo hari ini"
-          : item.paid && item.kind === "tax"
-            ? `Sudah Dibayar (${item.daysRemaining} hari lagi)`
+          : item.paid
+            ? "Sudah Dibayar"
             : `${item.daysRemaining} hari lagi`;
 
       const actionBtnHtml =
@@ -386,7 +407,10 @@ function renderMonthlyChart(buckets) {
         <div class="space-y-1">
           <div class="flex items-center justify-between text-xs">
             <span class="font-medium text-slate-600">${escapeHtml(b.label)}</span>
-            <span class="font-semibold text-slate-800">${escapeHtml(formatIDR(b.total))}</span>
+            <span class="font-semibold text-slate-800">
+              <span class="text-sky-700">BBM ${escapeHtml(formatIDR(b.fuel))}</span> •
+              <span class="text-amber-700">Servis ${escapeHtml(formatIDR(b.maintenance))}</span>
+            </span>
           </div>
           <div class="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
             <div class="bg-sky-500 transition-all" style="width: ${fuelPct}%" title="BBM: ${escapeHtml(formatIDR(b.fuel))}"></div>
@@ -987,8 +1011,6 @@ function bindDashboardEvents() {
         throw new Error("Nilai odometer harus berupa angka valid (>= 0).");
       }
 
-      // Odometer terkini dihitung dari max(initial_odometer_km, log tertinggi).
-      // Jika user menaikkan Odometer Terkini secara manual, simpan ke initial_odometer_km.
       const effectiveInitialOdo =
         parsedCurrentOdo !== telemetryBefore.currentOdometer
           ? Math.max(parsedInitialOdo, parsedCurrentOdo)

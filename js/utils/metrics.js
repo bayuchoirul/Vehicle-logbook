@@ -111,7 +111,10 @@ export function calculateFuelEfficiencySeries(fuelLogs) {
 
   for (const log of sorted) {
     const odo = Number(log.odometer_km);
-    const liters = Number(log.liters);
+    const liters =
+      Number(log.liters) > 0
+        ? Number(log.liters)
+        : calculateLitersFromCost(Number(log.total_cost), Number(log.price_per_liter));
     if (!Number.isFinite(odo) || !Number.isFinite(liters) || liters <= 0) continue;
 
     if (anchorOdo === null) {
@@ -145,24 +148,43 @@ export function calculateFuelEfficiencySeries(fuelLogs) {
 }
 
 /**
+ * Summarizes vehicle telemetry with accurate odometer & tracked distance math,
+ * plus separate fuel and maintenance spend breakdowns.
+ *
  * @param {import("../types.js").Vehicle | null} vehicle
  * @param {import("../types.js").FuelLog[]} fuelLogs
  * @param {import("../types.js").MaintenanceLog[]} maintenanceLogs
  */
 export function summarizeVehicleTelemetry(vehicle, fuelLogs, maintenanceLogs) {
-  const initialOdo = Number(vehicle?.initial_odometer_km ?? 0);
-  const allOdos = [
-    initialOdo,
-    ...fuelLogs.map((f) => Number(f.odometer_km) || 0),
-    ...maintenanceLogs.map((m) => Number(m.odometer_km) || 0)
-  ];
+  const initialOdo = Math.max(0, Number(vehicle?.initial_odometer_km ?? 0));
+  const logOdos = [
+    ...(fuelLogs || []).map((f) => Number(f.odometer_km) || 0),
+    ...(maintenanceLogs || []).map((m) => Number(m.odometer_km) || 0)
+  ].filter((n) => Number.isFinite(n) && n > 0);
 
-  const currentOdometer = allOdos.length ? Math.max(...allOdos) : 0;
-  const trackedDistance = Math.max(0, currentOdometer - initialOdo);
+  const highestLogOdo = logOdos.length > 0 ? Math.max(...logOdos) : 0;
+  const lowestLogOdo = logOdos.length > 0 ? Math.min(...logOdos) : 0;
+  const currentOdometer = Math.max(initialOdo, highestLogOdo);
 
-  const totalFuelCost = fuelLogs.reduce((acc, f) => acc + (Number(f.total_cost) || 0), 0);
-  const totalFuelLiters = fuelLogs.reduce((acc, f) => acc + (Number(f.liters) || 0), 0);
-  const totalMaintenanceCost = maintenanceLogs.reduce(
+  // Hitung jarak tercatat dari rentang log aktual agar tidak melenceng akibat initial_odometer_km lama
+  let trackedDistance = 0;
+  if (logOdos.length >= 2) {
+    const baselineOdo =
+      initialOdo >= lowestLogOdo && initialOdo <= highestLogOdo ? initialOdo : lowestLogOdo;
+    trackedDistance = Math.max(0, Math.round((highestLogOdo - baselineOdo) * 10) / 10);
+  } else if (logOdos.length === 1 && initialOdo > 0 && highestLogOdo > initialOdo) {
+    trackedDistance = Math.round((highestLogOdo - initialOdo) * 10) / 10;
+  }
+
+  const totalFuelCost = (fuelLogs || []).reduce((acc, f) => acc + (Number(f.total_cost) || 0), 0);
+  const totalFuelLiters = (fuelLogs || []).reduce((acc, f) => {
+    const liters =
+      Number(f.liters) > 0
+        ? Number(f.liters)
+        : calculateLitersFromCost(Number(f.total_cost), Number(f.price_per_liter));
+    return acc + liters;
+  }, 0);
+  const totalMaintenanceCost = (maintenanceLogs || []).reduce(
     (acc, m) => acc + (Number(m.total_cost) || 0),
     0
   );
@@ -181,6 +203,10 @@ export function summarizeVehicleTelemetry(vehicle, fuelLogs, maintenanceLogs) {
 
   const costPerKm =
     trackedDistance > 0 ? Math.round(totalSpend / trackedDistance) : null;
+  const fuelCostPerKm =
+    trackedDistance > 0 ? Math.round(totalFuelCost / trackedDistance) : null;
+  const maintCostPerKm =
+    trackedDistance > 0 ? Math.round(totalMaintenanceCost / trackedDistance) : null;
 
   return {
     currentOdometer,
@@ -192,6 +218,8 @@ export function summarizeVehicleTelemetry(vehicle, fuelLogs, maintenanceLogs) {
     avgKmPerLiter,
     lastKmPerLiter,
     costPerKm,
+    fuelCostPerKm,
+    maintCostPerKm,
     efficiencySeries
   };
 }
@@ -209,7 +237,7 @@ export function summarizeServiceReminders(
   /** @type {Map<string, import("../types.js").MaintenanceLog>} */
   const latestByCategory = new Map();
 
-  for (const log of maintenanceLogs) {
+  for (const log of maintenanceLogs || []) {
     const existing = latestByCategory.get(log.category);
     if (!existing || Number(log.odometer_km) >= Number(existing.odometer_km)) {
       latestByCategory.set(log.category, log);
@@ -261,7 +289,7 @@ export function summarizeMonthlySpend(fuelLogs, maintenanceLogs, months = 6) {
 
   const bucketMap = new Map(buckets.map((b) => [b.key, b]));
 
-  for (const f of fuelLogs) {
+  for (const f of fuelLogs || []) {
     const key = String(f.logged_at || "").slice(0, 7);
     const bucket = bucketMap.get(key);
     if (bucket) {
@@ -270,7 +298,7 @@ export function summarizeMonthlySpend(fuelLogs, maintenanceLogs, months = 6) {
     }
   }
 
-  for (const m of maintenanceLogs) {
+  for (const m of maintenanceLogs || []) {
     const key = String(m.logged_at || "").slice(0, 7);
     const bucket = bucketMap.get(key);
     if (bucket) {
@@ -428,7 +456,7 @@ function resolveEffectiveTaxDueDate(rawDueDate, kind, maintenanceLogs) {
  * already logged in maintenanceLogs:
  * - Annual STNK tax ('tax'): 'Sudah Bayar' button appears only when <= 60 days remaining.
  *   Once paid (either via button or logged in maintenanceLogs), status shows 'Sudah Dibayar'
- *   and the button is hidden until the next renewal window.
+ *   without redundant countdown numbers, and the button is hidden until the next renewal window.
  * - 5-year plate renewal ('plate'): 'Sudah Bayar' button appears starting H-7 (<= 7 days remaining).
  *
  * @param {import("../types.js").Vehicle | null} vehicle
@@ -477,7 +505,8 @@ export function summarizeTaxReminders(vehicle, referenceIsoDate, maintenanceLogs
 
     const daysRemaining = Math.round((dueMs - todayMs) / MS_PER_DAY);
     const canPay = daysRemaining <= t.payWindowDays;
-    const paid = !canPay && (wasSettledByLog || daysRemaining > t.payWindowDays);
+    // Hanya dianggap "Sudah Dibayar" untuk siklus berjalan jika ada log pembayaran atau sudah diperpanjang melewati jendela pembayaran
+    const paid = !canPay && wasSettledByLog;
 
     items.push({
       kind: t.kind,
@@ -507,7 +536,10 @@ export function summarizeFuelBrandBreakdown(fuelLogs) {
 
   for (const log of fuelLogs) {
     const brand = String(log.fuel_brand || "BBM").trim() || "BBM";
-    const liters = Number(log.liters) || 0;
+    const liters =
+      Number(log.liters) > 0
+        ? Number(log.liters)
+        : calculateLitersFromCost(Number(log.total_cost), Number(log.price_per_liter));
     const cost = Number(log.total_cost) || 0;
     if (liters <= 0 && cost <= 0) continue;
 
