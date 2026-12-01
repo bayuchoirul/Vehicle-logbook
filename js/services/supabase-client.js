@@ -1,30 +1,70 @@
 // @ts-ignore — Browser ESM CDN import
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { SUPABASE_CONFIG } from "../config.js";
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 
 /** @type {any} */
-let supabaseInstance = null;
+let cachedClient = null;
 
 /**
- * Returns a singleton Supabase browser client configured from js/config.js.
+ * Resolves the first non-empty string value from candidate config keys.
  *
- * @returns {any}
+ * @param {Record<string, any>[]} sources
+ * @param {string[]} keys
+ * @returns {string}
  */
-export function getSupabaseClient() {
-  if (supabaseInstance) return supabaseInstance;
+function pickConfigValue(sources, keys) {
+  for (const src of sources) {
+    if (!src || typeof src !== "object") continue;
+    for (const key of keys) {
+      const value = String(src[key] || "").trim();
+      if (value) return value;
+    }
+  }
+  return "";
+}
 
-  const url = String(SUPABASE_CONFIG?.url || SUPABASE_CONFIG?.SUPABASE_URL || "").trim();
-  const anonKey = String(
-    SUPABASE_CONFIG?.anonKey || SUPABASE_CONFIG?.SUPABASE_ANON_KEY || ""
-  ).trim();
+/**
+ * Resolves Supabase URL & anon key from ../config.js or __APP_CONFIG__
+ * and returns a singleton Supabase client.
+ *
+ * @returns {Promise<any>}
+ */
+export async function getSupabaseClient() {
+  if (cachedClient) return cachedClient;
 
-  if (!url || !anonKey) {
+  let importedCfg = {};
+  try {
+    const mod = await import("../config.js");
+    importedCfg = mod?.SUPABASE_CONFIG || mod?.default || {};
+  } catch {
+    // Ignore when config.js has not been generated yet
+  }
+
+  const globalCfg =
+    (typeof window !== "undefined" && /** @type {any} */ (window).__APP_CONFIG__) ||
+    (typeof globalThis !== "undefined" && /** @type {any} */ (globalThis).__APP_CONFIG__) ||
+    {};
+
+  const sources = [importedCfg, globalCfg];
+  const supabaseUrl = pickConfigValue(sources, [
+    "url",
+    "SUPABASE_URL",
+    "supabaseUrl",
+    "VITE_SUPABASE_URL"
+  ]);
+  const supabaseAnonKey = pickConfigValue(sources, [
+    "anonKey",
+    "SUPABASE_ANON_KEY",
+    "supabaseAnonKey",
+    "VITE_SUPABASE_ANON_KEY"
+  ]);
+
+  if (!supabaseUrl || !supabaseAnonKey) {
     throw new Error(
-      "Konfigurasi Supabase belum lengkap. Pastikan SUPABASE_URL dan SUPABASE_ANON_KEY sudah diatur."
+      "Konfigurasi Supabase belum tersedia. Pastikan SUPABASE_URL dan SUPABASE_ANON_KEY sudah diisi di Environment Variables Vercel / file .env."
     );
   }
 
-  supabaseInstance = createClient(url, anonKey, {
+  cachedClient = createClient(supabaseUrl, supabaseAnonKey, {
     auth: {
       persistSession: true,
       autoRefreshToken: true,
@@ -32,5 +72,5 @@ export function getSupabaseClient() {
     }
   });
 
-  return supabaseInstance;
+  return cachedClient;
 }

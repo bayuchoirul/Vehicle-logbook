@@ -1,3 +1,5 @@
+const STORAGE_VEHICLE_KEY = "vehicle_logbook_active_vehicle_id";
+
 /**
  * @param {string} selector
  * @param {ParentNode} [root=document]
@@ -5,6 +7,15 @@
  */
 export function qs(selector, root = document) {
   return root.querySelector(selector);
+}
+
+/**
+ * @param {string} selector
+ * @param {string} value
+ */
+export function setInputValue(selector, value) {
+  const el = /** @type {HTMLInputElement | HTMLSelectElement | null} */ (qs(selector));
+  if (el) el.value = value;
 }
 
 /**
@@ -134,4 +145,93 @@ export function showToast(message, type = "info") {
     toast.classList.add("opacity-0", "translate-y-1");
     setTimeout(() => toast.remove(), 250);
   }, 3200);
+}
+
+/**
+ * Displays the user's email along with an Admin / Read-Only badge in #user-email.
+ *
+ * @param {string} email
+ * @param {boolean} isAdmin
+ */
+export function renderUserRoleBadge(email, isAdmin) {
+  const emailEl = qs("#user-email");
+  if (!emailEl) return;
+
+  const badge = isAdmin
+    ? `<span class="ml-1.5 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">Admin</span>`
+    : `<span class="ml-1.5 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">Read-Only</span>`;
+
+  emailEl.innerHTML = `${escapeHtml(email || "")}${badge}`;
+}
+
+/**
+ * Reads and clears Supabase auth error parameters from window.location.hash.
+ *
+ * @returns {string | null}
+ */
+export function consumeUrlAuthError() {
+  const hash = window.location.hash || "";
+  if (!hash.includes("error=")) return null;
+
+  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  const errorCode = params.get("error_code") || "";
+  const errorDesc = params.get("error_description") || "";
+
+  window.history.replaceState(null, "", window.location.pathname + window.location.search);
+
+  if (errorCode === "otp_expired" || errorDesc.toLowerCase().includes("expired")) {
+    return "Tautan verifikasi atau reset kata sandi sudah kedaluwarsa atau telah digunakan.";
+  }
+  if (errorDesc) {
+    return decodeURIComponent(errorDesc.replace(/\+/g, " "));
+  }
+  return null;
+}
+
+/**
+ * Resolves the initial active vehicle ID from localStorage (falling back to the first vehicle).
+ *
+ * @param {import("../types.js").Vehicle[]} vehicles
+ * @returns {string}
+ */
+export function resolveInitialVehicleId(vehicles) {
+  if (!vehicles.length) return "";
+  const savedId = localStorage.getItem(STORAGE_VEHICLE_KEY) || "";
+  if (savedId && vehicles.some((v) => v.id === savedId)) {
+    return savedId;
+  }
+  return vehicles[0].id;
+}
+
+/**
+ * Persists the active vehicle ID to localStorage.
+ *
+ * @param {string} vehicleId
+ */
+export function saveActiveVehicleId(vehicleId) {
+  if (vehicleId) {
+    localStorage.setItem(STORAGE_VEHICLE_KEY, vehicleId);
+  }
+}
+
+/**
+ * Populates a vehicle <select> element with the given vehicles.
+ *
+ * @param {HTMLSelectElement | null} selectEl
+ * @param {import("../types.js").Vehicle[]} vehicles
+ * @param {string} activeVehicleId
+ */
+export function populateVehicleSelect(selectEl, vehicles, activeVehicleId) {
+  if (!selectEl) return;
+  if (!vehicles.length) {
+    selectEl.innerHTML = `<option value="">Belum ada kendaraan</option>`;
+    return;
+  }
+  selectEl.innerHTML = vehicles
+    .map((v) => {
+      const label = v.plate_number ? `${v.name} (${v.plate_number})` : v.name;
+      const selected = v.id === activeVehicleId ? "selected" : "";
+      return `<option value="${escapeHtml(v.id)}" ${selected}>${escapeHtml(label)}</option>`;
+    })
+    .join("");
 }

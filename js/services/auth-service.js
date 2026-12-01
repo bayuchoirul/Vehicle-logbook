@@ -1,4 +1,18 @@
-import { getSupabaseClient } from "../supabase-client.js";
+import { getSupabaseClient } from "./supabase-client.js";
+
+const AUTH_ERROR_MAPPINGS = [
+  ["invalid login credentials", "Email atau kata sandi tidak sesuai."],
+  [
+    "email not confirmed",
+    "Email belum dikonfirmasi. Silakan cek kotak masuk atau folder spam Anda."
+  ],
+  [
+    "user already registered",
+    "Email ini sudah terdaftar. Silakan masuk atau gunakan fitur lupa kata sandi."
+  ],
+  ["password should be at least", "Kata sandi minimal harus terdiri dari 6 karakter."],
+  ["rate limit", "Terlalu banyak percobaan. Silakan tunggu beberapa menit lalu coba lagi."]
+];
 
 /**
  * Checks whether the authenticated Supabase user holds the 'admin' role
@@ -14,31 +28,23 @@ export function isAdminUser(user) {
 }
 
 /**
+ * Translates common Supabase auth error messages into localized user-facing errors.
+ *
  * @param {unknown} error
  * @param {string} fallback
  * @returns {Error}
  */
-function normalizeAuthError(error, fallback) {
+export function normalizeAuthError(error, fallback) {
   const raw =
     error && typeof error === "object" && "message" in error
       ? String(error.message)
       : fallback;
 
   const lower = raw.toLowerCase();
-  if (lower.includes("invalid login credentials")) {
-    return new Error("Email atau kata sandi tidak sesuai.");
-  }
-  if (lower.includes("email not confirmed")) {
-    return new Error("Email belum dikonfirmasi. Silakan cek kotak masuk atau folder spam Anda.");
-  }
-  if (lower.includes("user already registered")) {
-    return new Error("Email ini sudah terdaftar. Silakan masuk atau gunakan fitur lupa kata sandi.");
-  }
-  if (lower.includes("password should be at least")) {
-    return new Error("Kata sandi minimal harus terdiri dari 6 karakter.");
-  }
-  if (lower.includes("rate limit")) {
-    return new Error("Terlalu banyak percobaan. Silakan tunggu beberapa menit lalu coba lagi.");
+  for (const [needle, localizedMessage] of AUTH_ERROR_MAPPINGS) {
+    if (lower.includes(needle)) {
+      return new Error(localizedMessage);
+    }
   }
   return new Error(raw || fallback);
 }

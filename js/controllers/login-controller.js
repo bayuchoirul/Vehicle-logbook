@@ -6,11 +6,47 @@ import {
   signUpWithEmail,
   updateUserPassword
 } from "../services/auth-service.js";
-import { qs, setButtonLoading } from "../utils/dom.js";
+import { consumeUrlAuthError, qs, setButtonLoading } from "../utils/dom.js";
 
 const LAST_EMAIL_STORAGE_KEY = "vehicle_logbook_last_email";
 
-/** @type {"signin" | "signup" | "reset" | "recovery" | "forgot-email"} */
+const TAB_ACTIVE_CLASS = "rounded-lg bg-white py-2 text-sm font-semibold text-slate-900 shadow-xs transition";
+const TAB_INACTIVE_CLASS = "rounded-lg py-2 text-sm font-semibold text-slate-600 hover:text-slate-900 transition";
+
+const MODE_CONFIG = {
+  signin: {
+    panel: "#form-auth",
+    showTabs: true,
+    heading: "Selamat Datang",
+    subheading: "Masuk untuk memantau konsumsi BBM & riwayat servis kendaraan."
+  },
+  signup: {
+    panel: "#form-auth",
+    showTabs: true,
+    heading: "Buat Akun Baru",
+    subheading: "Daftar gratis untuk mencatat seluruh riwayat kendaraan Anda."
+  },
+  reset: {
+    panel: "#form-reset-request",
+    showTabs: false,
+    heading: "Reset Kata Sandi",
+    subheading: "Masukkan email terdaftar untuk menerima tautan pemulihan."
+  },
+  recovery: {
+    panel: "#form-update-password",
+    showTabs: false,
+    heading: "Atur Kata Sandi Baru",
+    subheading: "Buat kata sandi baru untuk mengamankan akun Vehicle Logbook Anda."
+  },
+  "forgot-email": {
+    panel: "#panel-forgot-email",
+    showTabs: false,
+    heading: "Pemulihan Email Akun",
+    subheading: "Panduan menemukan alamat email yang terhubung ke akun Anda."
+  }
+};
+
+/** @type {keyof typeof MODE_CONFIG} */
 let currentMode = "signin";
 
 /**
@@ -52,70 +88,49 @@ function showBanner(message, kind = "info") {
 }
 
 /**
- * @param {"signin" | "signup" | "reset" | "recovery" | "forgot-email"} mode
+ * @param {keyof typeof MODE_CONFIG} mode
  */
 function setAuthMode(mode) {
   currentMode = mode;
   showBanner("");
 
+  const config = MODE_CONFIG[mode];
   const heading = qs("#auth-heading");
   const subheading = qs("#auth-subheading");
-  const tabs = qs("#auth-tabs");
-  const tabSignin = qs("#tab-signin");
-  const tabSignup = qs("#tab-signup");
-  const formAuth = qs("#form-auth");
-  const formReset = qs("#form-reset-request");
-  const formUpdatePw = qs("#form-update-password");
-  const panelForgotEmail = qs("#panel-forgot-email");
-  const forgotPwBtn = qs("#btn-forgot-password");
-  const forgotEmailBtn = qs("#btn-forgot-email");
-  const authSubmitBtn = qs("#btn-auth-submit");
-  const pwInput = /** @type {HTMLInputElement | null} */ (qs("#auth-password"));
+  if (heading) heading.textContent = config.heading;
+  if (subheading) subheading.textContent = config.subheading;
 
-  formAuth?.classList.add("hidden");
-  formReset?.classList.add("hidden");
-  formUpdatePw?.classList.add("hidden");
-  panelForgotEmail?.classList.add("hidden");
-  tabs?.classList.add("hidden");
+  qs("#auth-tabs")?.classList.toggle("hidden", !config.showTabs);
+  ["#form-auth", "#form-reset-request", "#form-update-password", "#panel-forgot-email"].forEach(
+    (selector) => {
+      qs(selector)?.classList.toggle("hidden", selector !== config.panel);
+    }
+  );
 
   if (mode === "signin" || mode === "signup") {
-    tabs?.classList.remove("hidden");
-    formAuth?.classList.remove("hidden");
-
     const isSignin = mode === "signin";
-    if (heading) heading.textContent = isSignin ? "Selamat Datang" : "Buat Akun Baru";
-    if (subheading) {
-      subheading.textContent = isSignin
-        ? "Masuk untuk memantau konsumsi BBM & riwayat servis kendaraan."
-        : "Daftar gratis untuk mencatat seluruh riwayat kendaraan Anda.";
-    }
+    const authSubmitBtn = qs("#btn-auth-submit");
+    const pwInput = /** @type {HTMLInputElement | null} */ (qs("#auth-password"));
+    const tabSignin = qs("#tab-signin");
+    const tabSignup = qs("#tab-signup");
+
     if (authSubmitBtn) {
       authSubmitBtn.textContent = isSignin ? "Masuk ke Logbook" : "Daftar Akun";
     }
     if (pwInput) {
       pwInput.autocomplete = isSignin ? "current-password" : "new-password";
     }
-
-    forgotPwBtn?.classList.toggle("hidden", !isSignin);
-    forgotEmailBtn?.classList.toggle("hidden", !isSignin);
+    qs("#btn-forgot-password")?.classList.toggle("hidden", !isSignin);
+    qs("#btn-forgot-email")?.classList.toggle("hidden", !isSignin);
 
     if (tabSignin && tabSignup) {
-      tabSignin.className = isSignin
-        ? "rounded-lg bg-white py-2 text-sm font-semibold text-slate-900 shadow-xs transition"
-        : "rounded-lg py-2 text-sm font-semibold text-slate-600 hover:text-slate-900 transition";
-      tabSignup.className = !isSignin
-        ? "rounded-lg bg-white py-2 text-sm font-semibold text-slate-900 shadow-xs transition"
-        : "rounded-lg py-2 text-sm font-semibold text-slate-600 hover:text-slate-900 transition";
+      tabSignin.className = isSignin ? TAB_ACTIVE_CLASS : TAB_INACTIVE_CLASS;
+      tabSignup.className = !isSignin ? TAB_ACTIVE_CLASS : TAB_INACTIVE_CLASS;
     }
     return;
   }
 
   if (mode === "reset") {
-    formReset?.classList.remove("hidden");
-    if (heading) heading.textContent = "Reset Kata Sandi";
-    if (subheading) {
-      subheading.textContent = "Masukkan email terdaftar untuk menerima tautan pemulihan.";
-    }
     const emailInput = /** @type {HTMLInputElement | null} */ (qs("#auth-email"));
     const resetInput = /** @type {HTMLInputElement | null} */ (qs("#reset-email"));
     if (resetInput && emailInput?.value) {
@@ -124,21 +139,7 @@ function setAuthMode(mode) {
     return;
   }
 
-  if (mode === "recovery") {
-    formUpdatePw?.classList.remove("hidden");
-    if (heading) heading.textContent = "Atur Kata Sandi Baru";
-    if (subheading) {
-      subheading.textContent = "Buat kata sandi baru untuk mengamankan akun Vehicle Logbook Anda.";
-    }
-    return;
-  }
-
   if (mode === "forgot-email") {
-    panelForgotEmail?.classList.remove("hidden");
-    if (heading) heading.textContent = "Pemulihan Email Akun";
-    if (subheading) {
-      subheading.textContent = "Panduan menemukan alamat email yang terhubung ke akun Anda.";
-    }
     const savedEmail = localStorage.getItem(LAST_EMAIL_STORAGE_KEY) || "";
     const box = qs("#remembered-email-box");
     const maskedEl = qs("#remembered-email-masked");
@@ -175,12 +176,13 @@ function bindEvents() {
     event.preventDefault();
     showBanner("");
 
-    const emailInput = /** @type {HTMLInputElement | null} */ (qs("#auth-email"));
-    const pwInput = /** @type {HTMLInputElement | null} */ (qs("#auth-password"));
+    const email = String(
+      /** @type {HTMLInputElement | null} */ (qs("#auth-email"))?.value || ""
+    ).trim();
+    const password = String(
+      /** @type {HTMLInputElement | null} */ (qs("#auth-password"))?.value || ""
+    );
     const submitBtn = /** @type {HTMLButtonElement | null} */ (qs("#btn-auth-submit"));
-
-    const email = String(emailInput?.value || "").trim();
-    const password = String(pwInput?.value || "");
 
     setButtonLoading(submitBtn, true);
     try {
@@ -212,9 +214,10 @@ function bindEvents() {
     event.preventDefault();
     showBanner("");
 
-    const resetInput = /** @type {HTMLInputElement | null} */ (qs("#reset-email"));
+    const email = String(
+      /** @type {HTMLInputElement | null} */ (qs("#reset-email"))?.value || ""
+    ).trim();
     const submitBtn = /** @type {HTMLButtonElement | null} */ (qs("#btn-reset-submit"));
-    const email = String(resetInput?.value || "").trim();
 
     setButtonLoading(submitBtn, true);
     try {
@@ -274,27 +277,17 @@ async function initLogin() {
     emailInput.value = savedEmail;
   }
 
+  const authError = consumeUrlAuthError();
   const hash = window.location.hash || "";
   const search = window.location.search || "";
-  if (hash.includes("error=")) {
-    const params = new URLSearchParams(hash.replace(/^#/, ""));
-    const code = params.get("error_code") || "";
-    const desc = params.get("error_description") || "";
-    window.history.replaceState(null, "", window.location.pathname + window.location.search);
 
-    if (code === "otp_expired" || desc.toLowerCase().includes("expired")) {
-      showBanner(
-        "Tautan verifikasi atau reset kata sandi sudah kedaluwarsa. Jika akun sudah aktif, langsung masuk di bawah; jika belum, kirim ulang tautan reset.",
-        "error"
-      );
-    } else if (desc) {
-      showBanner(decodeURIComponent(desc.replace(/\+/g, " ")), "error");
-    }
-  }
   if (hash.includes("type=recovery") || search.includes("type=recovery")) {
     setAuthMode("recovery");
   } else {
     setAuthMode("signin");
+  }
+  if (authError) {
+    showBanner(authError, "error");
   }
 
   try {

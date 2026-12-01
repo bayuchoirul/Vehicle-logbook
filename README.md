@@ -38,21 +38,26 @@ Proyek ini menerapkan pola arsitektur berlapis (*Layered Architecture*) dengan p
 ```text
 vehicle-logbook/
 ├── css/
-│   └── styles.css                 # Output hasil compile Tailwind CSS
+│   └── output.css                 # Output hasil compile Tailwind CSS
 ├── database/
 │   └── schema.sql                 # Skema tabel, trigger odometer & RLS policies Supabase
 ├── js/
 │   ├── config.js                  # Dihasilkan otomatis oleh scripts/build-config.js
 │   ├── types.js                   # JSDoc typedefs untuk checkJs
 │   ├── controllers/
+│   │   ├── dashboard/
+│   │   │   ├── modals.js          # Handler modal & form dashboard
+│   │   │   └── renderers.js       # Renderer KPI, grafik & matriks komponen
 │   │   ├── dashboard-controller.js
-│   │   ├── logbook-controller.js
-│   │   └── login-controller.js
+│   │   ├── login-controller.js
+│   │   └── logs-controller.js
 │   ├── services/
 │   │   ├── auth-service.js
 │   │   ├── supabase-client.js
 │   │   └── vehicle-service.js
 │   └── utils/
+│       ├── component-rules.js     # Inferensi tipe motor & evaluasi keausan komponen
+│       ├── date.js                # Helper kalender & format tanggal Indonesia
 │       ├── dom.js
 │       └── metrics.js
 ├── scripts/
@@ -62,7 +67,7 @@ vehicle-logbook/
 ├── tests/
 │   └── metrics.test.js            # Unit test native node:test
 ├── index.html                     # Dashboard utama
-├── logs.html                      # Tabel riwayat lengkap + ekspor CSV
+├── logs.html                      # Tabel riwayat lengkap + edit/hapus log
 ├── login.html                     # Halaman login & registrasi
 ├── manifest.webmanifest           # Konfigurasi PWA
 ├── sw.js                          # Service Worker offline shell
