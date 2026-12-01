@@ -22,7 +22,7 @@
  * @property {number} odometer_km
  * @property {number} liters
  * @property {number} total_cost
- * @property {number | null} [price_per_liter]
+ * @property {number} [price_per_liter]
  * @property {string | null} [fuel_brand]
  * @property {string | null} [station_name]
  * @property {boolean} [is_full_tank]
@@ -98,82 +98,29 @@
  */
 
 /**
- * @typedef {Object} TaxReminderItem
- * @property {"tax" | "plate"} kind
- * @property {string} label
- * @property {string} dueDate
- * @property {number} daysRemaining
- * @property {boolean} overdue
- * @property {boolean} urgent
- * @property {boolean} paid
- * @property {boolean} canPay
- * @property {boolean} needsProfileSync
- */
-
-/**
- * @typedef {Object} ServiceReminderItem
- * @property {string} title
- * @property {string} category
- * @property {number} nextDueKm
- * @property {number} remainingKm
- * @property {boolean} overdue
- */
-
-/**
- * @typedef {Object} MonthlySpendBucket
- * @property {string} key
- * @property {string} label
- * @property {number} fuel
- * @property {number} maintenance
- * @property {number} total
- */
-
-/**
- * @typedef {Object} FuelBrandSummary
- * @property {string} brand
- * @property {number} fillCount
- * @property {number} totalLiters
+ * @typedef {Object} MonthlyReportSummary
+ * @property {string} monthKey
+ * @property {string} monthLabel
+ * @property {number | null} startOdometer
+ * @property {number | null} endOdometer
+ * @property {number} distanceKm
+ * @property {{
+ *   fillCount: number,
+ *   totalLiters: number,
+ *   totalCost: number,
+ *   avgPricePerLiter: number | null,
+ *   avgKmPerLiter: number | null,
+ *   costPerKm: number | null,
+ *   logs: FuelLog[]
+ * }} fuel
+ * @property {{
+ *   serviceCount: number,
+ *   totalCost: number,
+ *   costPerKm: number | null,
+ *   logs: MaintenanceLog[]
+ * }} maintenance
  * @property {number} totalCost
- * @property {number} avgPricePerLiter
- */
-
-/**
- * @typedef {Object} ComponentRuleEvaluation
- * @property {VehicleComponentRule} rule
- * @property {MaintenanceLog | undefined} matchedLog
- * @property {boolean} hasServiceHistory
- * @property {number} maxKm
- * @property {number} maxMonths
- * @property {number} warnPct
- * @property {number} critPct
- * @property {number} baseOdo
- * @property {string} baseDate
- * @property {number} usedKm
- * @property {number | null} targetOdo
- * @property {boolean} hasKmIndicator
- * @property {number} kmWearPct
- * @property {number} remainingKm
- * @property {number} spanKm
- * @property {boolean} hasTimeIndicator
- * @property {number} timeWearPct
- * @property {string} targetDate
- * @property {number} elapsedDays
- * @property {number} remainingDays
- * @property {number} peakWearPct
- * @property {number} secondaryWearPct
- */
-
-/**
- * @typedef {Object} DashboardModalState
- * @property {boolean} isAdmin
- * @property {Vehicle[]} vehicles
- * @property {string} activeVehicleId
- * @property {FuelPriceOption[]} fuelPrices
- * @property {VehicleComponentRule[]} componentRules
- * @property {"AUTO" | "ALL" | "matic" | "bebek" | string} selectedVehicleTypeFilter
- * @property {string} selectedBadgeFilter
- * @property {FuelLog[]} fuelLogs
- * @property {MaintenanceLog[]} maintenanceLogs
+ * @property {number | null} totalCostPerKm
  */
 
 export {};

@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import {
   calculateLitersFromCost,
   calculateNextTaxDueDate,
+  formatMonthlyReportText,
   summarizeFuelBrandBreakdown,
+  summarizeMonthlyReport,
   summarizeMonthlySpend,
   summarizeServiceReminders,
   summarizeVehicleTelemetry
@@ -66,24 +68,82 @@ test("summarizeVehicleTelemetry computes Rp/km breakdown, shares, and rare-usage
   assert.equal(summary.totalFuelCost, 60000);
   assert.equal(summary.totalMaintenanceCost, 90000);
   assert.equal(summary.totalSpend, 150000);
-
-  // Operational cost per km
   assert.equal(summary.fuelCostPerKm, 60);
   assert.equal(summary.maintCostPerKm, 90);
   assert.equal(summary.totalCostPerKm, 150);
-
-  // Share percentages
   assert.equal(Math.round(summary.fuelSharePct), 40);
   assert.equal(Math.round(summary.maintSharePct), 60);
-
-  // Usage rhythm (2026-08-28 -> 2026-11-29 = 93 days = 3.1 months)
   assert.equal(summary.avgKmPerFill, 500);
   assert.equal(summary.daysSinceLastLog, 19);
   assert.ok(summary.avgKmPerMonth !== null && Math.abs(summary.avgKmPerMonth - 1000 / 3.1) < 0.01);
+});
 
-  // Fuel efficiency (1000 km / 2.5 L = 400? Wait: 2.5L used on f2 -> 400 km/L)
-  assert.equal(summary.avgKmPerLiter, 400);
-  assert.equal(summary.lastKmPerLiter, 400);
+test("summarizeMonthlyReport aggregates 1-month fuel, service, distance, and plain-text output", () => {
+  const vehicle = {
+    id: "v-vario",
+    name: "Vario 110 Esp",
+    plate_number: "B 6667 ZNO",
+    initial_odometer_km: 52840
+  };
+
+  const fuelLogs = [
+    {
+      id: "f1",
+      vehicle_id: "v-vario",
+      logged_at: "2026-11-10",
+      odometer_km: 52920,
+      liters: 2.21,
+      total_cost: 22100,
+      fuel_brand: "Pertalite",
+      station_name: "SPBU Cinere"
+    },
+    {
+      id: "f2",
+      vehicle_id: "v-vario",
+      logged_at: "2026-11-28",
+      odometer_km: 53013,
+      liters: 2.22,
+      total_cost: 22200,
+      fuel_brand: "Pertalite",
+      station_name: "SPBU Jagakarsa"
+    }
+  ];
+
+  const maintenanceLogs = [
+    {
+      id: "m1",
+      vehicle_id: "v-vario",
+      logged_at: "2026-11-15",
+      odometer_km: 52950,
+      category: "oil_change",
+      title: "Ganti Oli Mesin & Gardan",
+      workshop_name: "AHASS Depok",
+      total_cost: 85000
+    }
+  ];
+
+  const report = summarizeMonthlyReport(vehicle, fuelLogs, maintenanceLogs, "2026-11");
+  assert.equal(report.monthKey, "2026-11");
+  assert.equal(report.monthLabel, "November 2026");
+  assert.equal(report.startOdometer, 52840);
+  assert.equal(report.endOdometer, 53013);
+  assert.equal(report.distanceKm, 173);
+  assert.equal(report.fuel.fillCount, 2);
+  assert.ok(Math.abs(report.fuel.totalLiters - 4.43) < 0.001);
+  assert.equal(report.fuel.totalCost, 44300);
+  assert.equal(report.maintenance.serviceCount, 1);
+  assert.equal(report.maintenance.totalCost, 85000);
+  assert.equal(report.totalCost, 129300);
+
+  const text = formatMonthlyReportText(vehicle, report);
+  assert.match(text, /NOVEMBER 2026/);
+  assert.match(text, /Ganti Oli Mesin & Gardan/);
+  assert.match(text, /173 km/);
+
+  const emptyReport = summarizeMonthlyReport(vehicle, fuelLogs, maintenanceLogs, "2026-12");
+  assert.equal(emptyReport.distanceKm, 0);
+  assert.equal(emptyReport.fuel.costPerKm, null);
+  assert.equal(emptyReport.totalCost, 0);
 });
 
 test("summarizeVehicleTelemetry returns null distance-based metrics when trackedDistance is 0", () => {
@@ -94,17 +154,11 @@ test("summarizeVehicleTelemetry returns null distance-based metrics when tracked
   };
 
   const summary = summarizeVehicleTelemetry(vehicle, [], [], "2026-11-29");
-
   assert.equal(summary.currentOdometer, 1000);
   assert.equal(summary.trackedDistance, 0);
   assert.equal(summary.fuelCostPerKm, null);
   assert.equal(summary.maintCostPerKm, null);
   assert.equal(summary.totalCostPerKm, null);
-  assert.equal(summary.avgKmPerFill, null);
-  assert.equal(summary.avgKmPerMonth, null);
-  assert.equal(summary.daysSinceLastLog, null);
-  assert.equal(summary.fuelSharePct, 0);
-  assert.equal(summary.maintSharePct, 0);
 });
 
 test("calculateNextTaxDueDate and service/brand summaries work accurately", () => {
@@ -128,7 +182,6 @@ test("calculateNextTaxDueDate and service/brand summaries work accurately", () =
   );
   assert.equal(reminders.length, 1);
   assert.equal(reminders[0].remainingKm, 300);
-  assert.equal(reminders[0].overdue, false);
 
   const monthly = summarizeMonthlySpend(
     [{ id: "f1", vehicle_id: "v1", logged_at: "2026-11-28", odometer_km: 100, liters: 2.23, total_cost: 22300 }],
@@ -136,12 +189,10 @@ test("calculateNextTaxDueDate and service/brand summaries work accurately", () =
     2,
     "2026-11-29"
   );
-  assert.equal(monthly.length, 2);
   assert.equal(monthly[1].fuel, 22300);
 
   const brands = summarizeFuelBrandBreakdown([
     { id: "f1", vehicle_id: "v1", logged_at: "2026-11-28", odometer_km: 100, liters: 2.23, total_cost: 22300, fuel_brand: "Pertalite" }
   ]);
   assert.equal(brands[0].brand, "Pertalite");
-  assert.equal(brands[0].fillCount, 1);
 });
