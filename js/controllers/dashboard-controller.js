@@ -1,4 +1,5 @@
 import { isAdminUser, requireAuth, signOut } from "../services/auth-service.js";
+import { findNearbyStations } from "../services/nearby-station-service.js";
 import {
   createFuelLog,
   createMaintenanceLog,
@@ -27,6 +28,10 @@ import {
   summarizeTaxReminders,
   summarizeVehicleTelemetry
 } from "../utils/metrics.js";
+import {
+  buildGoogleMapsDirectionsUrl,
+  summarizeFallbackStations
+} from "../utils/station-finder.js";
 import {
   bindModalDismissHandlers,
   closeModal,
@@ -71,6 +76,14 @@ const VEHICLE_TYPE_BADGE = {
   matic: { label: "MATIC", cls: "bg-sky-100 text-sky-800" },
   bebek: { label: "BEBEK", cls: "bg-amber-100 text-amber-800" },
   all: { label: "UMUM", cls: "bg-slate-200/80 text-slate-700" }
+};
+
+const STATION_BRAND_BADGE = {
+  Pertamina: "bg-rose-100 text-rose-800",
+  Shell: "bg-amber-100 text-amber-800",
+  BP: "bg-emerald-100 text-emerald-800",
+  Vivo: "bg-sky-100 text-sky-800",
+  Lainnya: "bg-slate-200/80 text-slate-700"
 };
 
 const MATIC_KEYWORDS = [
@@ -147,7 +160,15 @@ const state = {
   /** @type {import("../types.js").FuelLog[]} */
   fuelLogs: [],
   /** @type {import("../types.js").MaintenanceLog[]} */
-  maintenanceLogs: []
+  maintenanceLogs: [],
+  nearbyStations: {
+    loading: false,
+    /** @type {"idle" | "live" | "fallback"} */
+    mode: "idle",
+    warningMessage: "",
+    /** @type {import("../utils/station-finder.js").NearbyStation[]} */
+    items: []
+  }
 };
 
 function getActiveVehicle() {
@@ -214,8 +235,6 @@ function getTodayIsoDate() {
 }
 
 /**
- * Picks the active report month (YYYY-MM), defaulting to current month or latest logged month.
- *
  * @returns {string}
  */
 function resolveDefaultReportMonth() {
@@ -420,6 +439,8 @@ function resolveDefaultFuelOption(preferredName) {
     if (exact) return exact;
     const partial = state.fuelPrices.find((p) => p.product_name.toLowerCase().includes(target));
     if (partial) return partial;
+    const byBrand = state.fuelPrices.find((p) => p.brand.toLowerCase().includes(target));
+    if (byBrand) return byBrand;
   }
   return (
     state.fuelPrices.find((p) => p.product_name.toLowerCase() === "pertamax") ||
@@ -724,6 +745,7 @@ function renderDashboard() {
   renderMonthlyReport();
   renderEfficiencyTrend(vehicle, telemetry);
   renderOperationalCostBreakdown(telemetry);
+  renderNearbyStationsCard();
   renderFuelBrandBreakdown();
   renderRecentActivity();
   renderComponentBadgeFilter();
@@ -821,8 +843,6 @@ function ensureMonthlyReportBody() {
 }
 
 /**
- * Downloads a 1-month fuel & maintenance CSV file (UTF-8 BOM for Windows Excel).
- *
  * @param {import("../types.js").Vehicle | null} vehicle
  * @param {import("../types.js").MonthlyReportSummary} report
  */
@@ -1018,6 +1038,216 @@ function renderMonthlyReport() {
       </div>
     </div>
   `;
+}
+
+/**
+ * Ensures the Nearby SPBU card exists and binds GPS search + quick fill handlers once.
+ *
+ * @returns {HTMLElement | null}
+ */
+function ensureNearbyStationsBody() {
+  let bodyEl = /** @type {HTMLElement | null} */ (qs("#nearby-stations-body"));
+  if (bodyEl) return bodyEl;
+
+  const fuelBrandList = qs("#fuel-brand-breakdown");
+  const anchorCard = fuelBrandList?.closest(".rounded-2xl");
+  if (!anchorCard || !anchorCard.parentElement) return null;
+
+  const section = document.createElement("section");
+  section.id = "nearby-stations-card";
+  section.className = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
+  section.innerHTML = `
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <h2 class="text-base font-bold text-slate-900">SPBU Terdekat dari Lokasi Anda</h2>
+        <p id="nearby-stations-subtitle" class="text-xs text-slate-500">Deteksi SPBU dalam radius 3 km via GPS atau pilih dari riwayat</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <a
+          href="${escapeHtml(buildGoogleMapsDirectionsUrl({ name: "" }))}"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+        >
+          Buka Google Maps
+        </a>
+        <button
+          id="btn-find-nearby-stations"
+          type="button"
+          class="rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 transition"
+        >
+          Cari SPBU Terdekat
+        </button>
+      </div>
+    </div>
+    <div id="nearby-stations-body" class="mt-4 space-y-2.5"></div>
+  `;
+
+  anchorCard.parentElement.insertBefore(section, anchorCard);
+
+  qs("#btn-find-nearby-stations")?.addEventListener("click", async () => {
+    await triggerNearbyStationsLookup();
+  });
+
+  qs("#nearby-stations-body")?.addEventListener("click", (event) => {
+    const target = /** @type {HTMLElement} */ (event.target);
+    const btn = target.closest("[data-quick-fill-station]");
+    if (!btn) return;
+    const stationName = btn.getAttribute("data-quick-fill-station") || "";
+    const brandHint = btn.getAttribute("data-quick-fill-brand") || "";
+    openFuelModalWithPrefill(stationName, brandHint);
+  });
+
+  bodyEl = /** @type {HTMLElement | null} */ (qs("#nearby-stations-body"));
+  return bodyEl;
+}
+
+async function triggerNearbyStationsLookup() {
+  if (state.nearbyStations.loading) return;
+
+  const btn = /** @type {HTMLButtonElement | null} */ (qs("#btn-find-nearby-stations"));
+  state.nearbyStations.loading = true;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Mencari GPS...";
+  }
+  renderNearbyStationsCard();
+
+  try {
+    const result = await findNearbyStations({
+      fuelLogs: state.fuelLogs,
+      radiusMeters: 3000,
+      limit: 5
+    });
+
+    state.nearbyStations.mode = result.source;
+    state.nearbyStations.items = result.stations;
+    state.nearbyStations.warningMessage = result.warningMessage;
+
+    if (result.source === "live") {
+      showToast(`Ditemukan ${result.stations.length} SPBU terdekat.`, "success");
+    } else if (result.warningMessage) {
+      showToast(result.warningMessage, "info");
+    }
+  } finally {
+    state.nearbyStations.loading = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Perbarui Lokasi";
+    }
+    renderNearbyStationsCard();
+  }
+}
+
+function renderNearbyStationsCard() {
+  const bodyEl = ensureNearbyStationsBody();
+  if (!bodyEl) return;
+
+  const subtitleEl = qs("#nearby-stations-subtitle");
+  const { loading, mode, warningMessage } = state.nearbyStations;
+
+  const stations =
+    mode === "idle"
+      ? summarizeFallbackStations(state.fuelLogs, 5)
+      : state.nearbyStations.items;
+
+  if (subtitleEl) {
+    if (loading) {
+      subtitleEl.textContent = "Mengambil koordinat GPS & mencari SPBU radius 3 km...";
+    } else if (mode === "live") {
+      subtitleEl.textContent = `Menampilkan ${stations.length} SPBU terdekat dalam radius 3 km dari posisi GPS Anda`;
+    } else if (mode === "fallback") {
+      subtitleEl.textContent = "Menampilkan riwayat SPBU lokal dari catatan pengisian Anda";
+    } else {
+      subtitleEl.textContent = "Klik 'Cari SPBU Terdekat' untuk deteksi GPS radius 3 km";
+    }
+  }
+
+  if (loading) {
+    bodyEl.innerHTML = `
+      <div class="rounded-xl border border-sky-100 bg-sky-50/70 px-4 py-3 text-xs font-medium text-sky-800">
+        Sedang mendeteksi lokasi GPS dan mencari SPBU di sekitar Anda...
+      </div>
+    `;
+    return;
+  }
+
+  const warningHtml = warningMessage
+    ? `<div class="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2 text-xs text-amber-800">${escapeHtml(
+        warningMessage
+      )}</div>`
+    : "";
+
+  if (!stations.length) {
+    bodyEl.innerHTML = `${warningHtml}<p class="text-sm text-slate-500">Belum ada daftar SPBU. Klik <strong>Cari SPBU Terdekat</strong> untuk mencari menggunakan GPS perangkat Anda.</p>`;
+    return;
+  }
+
+  const listHtml = stations
+    .map((station) => {
+      const badgeCls = STATION_BRAND_BADGE[station.brand] || STATION_BRAND_BADGE.Lainnya;
+      const distBadgeCls =
+        station.source === "live"
+          ? "bg-emerald-100 text-emerald-800"
+          : "bg-slate-200/80 text-slate-700";
+
+      const metaSub =
+        station.source === "live"
+          ? "OpenStreetMap • Klik Rute untuk navigasi"
+          : station.lastFuelProduct
+            ? `Produk terakhir: ${station.lastFuelProduct}`
+            : "Riwayat pengisian kendaraan ini";
+
+      const quickFillBtn = state.isAdmin
+        ? `<button
+            type="button"
+            data-quick-fill-station="${escapeHtml(station.name)}"
+            data-quick-fill-brand="${escapeHtml(
+              station.lastFuelProduct || (station.brand !== "Lainnya" ? station.brand : "")
+            )}"
+            class="shrink-0 rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-sky-700 transition"
+          >
+            + Isi di Sini
+          </button>`
+        : "";
+
+      return `
+        <div class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded-md px-2 py-0.5 text-[10px] font-bold ${badgeCls}">${escapeHtml(
+        station.brand
+      )}</span>
+              <p class="text-sm font-semibold text-slate-900 break-words">${escapeHtml(
+                station.name
+              )}</p>
+              ${
+                station.distanceLabel
+                  ? `<span class="rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${distBadgeCls}">${escapeHtml(
+                      station.distanceLabel
+                    )}</span>`
+                  : ""
+              }
+            </div>
+            <p class="mt-0.5 text-xs text-slate-500">${escapeHtml(metaSub)}</p>
+          </div>
+          <div class="flex shrink-0 items-center gap-2">
+            <a
+              href="${escapeHtml(station.mapsUrl)}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition"
+            >
+              Rute
+            </a>
+            ${quickFillBtn}
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  bodyEl.innerHTML = warningHtml + listHtml;
 }
 
 /**
@@ -1782,6 +2012,7 @@ async function loadActiveVehicleData() {
     state.fuelLogs = [];
     state.maintenanceLogs = [];
     state.selectedReportMonth = resolveDefaultReportMonth();
+    state.nearbyStations = { loading: false, mode: "idle", warningMessage: "", items: [] };
     renderDashboard();
     return;
   }
@@ -1803,6 +2034,66 @@ function ensureAdminOrToast() {
   if (state.isAdmin) return true;
   showToast("Akses ditolak: hanya user Admin yang dapat mengubah data.", "error");
   return false;
+}
+
+/**
+ * Opens the fuel log modal with optional prefilled station name and fuel brand/product hint.
+ *
+ * @param {string} [stationName]
+ * @param {string} [fuelHint]
+ */
+function openFuelModalWithPrefill(stationName = "", fuelHint = "") {
+  if (!ensureAdminOrToast()) return;
+  const active = getActiveVehicle();
+  if (!active) {
+    showToast("Tambahkan kendaraan terlebih dahulu.", "info");
+    return;
+  }
+
+  setModalError("modal-add-fuel", "");
+  const telemetry = summarizeVehicleTelemetry(
+    active,
+    state.fuelLogs,
+    state.maintenanceLogs,
+    getTodayIsoDate()
+  );
+
+  const dateInput = /** @type {HTMLInputElement | null} */ (qs("#fuel-date"));
+  const odoInput = /** @type {HTMLInputElement | null} */ (qs("#fuel-odometer"));
+  const brandSelect = /** @type {HTMLSelectElement | null} */ (qs("#fuel-brand"));
+  const priceInput = /** @type {HTMLInputElement | null} */ (qs("#fuel-price"));
+  const totalInput = /** @type {HTMLInputElement | null} */ (qs("#fuel-total"));
+  const stationInput = /** @type {HTMLInputElement | null} */ (qs("#fuel-station"));
+
+  const lastFuel = state.fuelLogs[0];
+  const defaultFuel = resolveDefaultFuelOption(
+    fuelHint || lastFuel?.fuel_brand || active.fuel_type
+  );
+  const selectedProduct =
+    defaultFuel?.product_name || lastFuel?.fuel_brand || active.fuel_type || "Pertamax";
+
+  if (dateInput) dateInput.value = getTodayIsoDate();
+  if (odoInput) odoInput.value = String(telemetry.currentOdometer || "");
+  renderFuelSelectOptions(brandSelect, selectedProduct);
+  if (priceInput) {
+    const refPrice =
+      lastFuel &&
+      lastFuel.fuel_brand === selectedProduct &&
+      Number(lastFuel.price_per_liter) > 0
+        ? lastFuel.price_per_liter
+        : defaultFuel?.price_per_liter || 0;
+    priceInput.value = refPrice > 0 ? String(refPrice) : "";
+  }
+  if (totalInput) totalInput.value = "";
+  if (stationInput) {
+    if (stationName) {
+      stationInput.value = stationName;
+    } else if (!stationInput.value && lastFuel?.station_name) {
+      stationInput.value = lastFuel.station_name;
+    }
+  }
+  updateFuelLitersPreview();
+  openModal("modal-add-fuel");
 }
 
 /**
@@ -1995,51 +2286,11 @@ function bindDashboardEvents() {
   });
 
   qs("#btn-open-fuel-modal")?.addEventListener("click", () => {
-    if (!ensureAdminOrToast()) return;
-    const active = getActiveVehicle();
-    if (!active) {
-      showToast("Tambahkan kendaraan terlebih dahulu.", "info");
+    if (!getActiveVehicle()) {
       openVehicleModal();
       return;
     }
-    setModalError("modal-add-fuel", "");
-    const telemetry = summarizeVehicleTelemetry(
-      active,
-      state.fuelLogs,
-      state.maintenanceLogs,
-      getTodayIsoDate()
-    );
-
-    const dateInput = /** @type {HTMLInputElement | null} */ (qs("#fuel-date"));
-    const odoInput = /** @type {HTMLInputElement | null} */ (qs("#fuel-odometer"));
-    const brandSelect = /** @type {HTMLSelectElement | null} */ (qs("#fuel-brand"));
-    const priceInput = /** @type {HTMLInputElement | null} */ (qs("#fuel-price"));
-    const totalInput = /** @type {HTMLInputElement | null} */ (qs("#fuel-total"));
-    const stationInput = /** @type {HTMLInputElement | null} */ (qs("#fuel-station"));
-
-    const lastFuel = state.fuelLogs[0];
-    const defaultFuel = resolveDefaultFuelOption(lastFuel?.fuel_brand || active.fuel_type);
-    const selectedProduct =
-      defaultFuel?.product_name || lastFuel?.fuel_brand || active.fuel_type || "Pertamax";
-
-    if (dateInput) dateInput.value = getTodayIsoDate();
-    if (odoInput) odoInput.value = String(telemetry.currentOdometer || "");
-    renderFuelSelectOptions(brandSelect, selectedProduct);
-    if (priceInput) {
-      const refPrice =
-        lastFuel &&
-        lastFuel.fuel_brand === selectedProduct &&
-        Number(lastFuel.price_per_liter) > 0
-          ? lastFuel.price_per_liter
-          : defaultFuel?.price_per_liter || 0;
-      priceInput.value = refPrice > 0 ? String(refPrice) : "";
-    }
-    if (totalInput) totalInput.value = "";
-    if (stationInput && !stationInput.value && lastFuel?.station_name) {
-      stationInput.value = lastFuel.station_name;
-    }
-    updateFuelLitersPreview();
-    openModal("modal-add-fuel");
+    openFuelModalWithPrefill();
   });
 
   qs("#fuel-brand")?.addEventListener("change", (event) => {
