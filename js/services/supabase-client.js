@@ -1,8 +1,7 @@
 // @ts-ignore — Browser ESM CDN import
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 
-/** @type {any} */
-let cachedClient = null;
+const GLOBAL_STATE_KEY = "__vehicleLogbookSupabaseState";
 
 /**
  * Resolves the first non-empty string value from candidate config keys.
@@ -24,55 +23,69 @@ function pickConfigValue(sources, keys) {
 
 /**
  * Resolves Supabase URL & anon key from ../config.js or __APP_CONFIG__
- * and returns a singleton Supabase client.
+ * and returns a single browser-wide Supabase client instance.
  *
  * @returns {Promise<any>}
  */
 export async function getSupabaseClient() {
-  if (cachedClient) return cachedClient;
-
-  let importedCfg = {};
-  try {
-    const mod = await import("../config.js");
-    importedCfg = /** @type {Record<string, any>} */ (
-      mod?.SUPABASE_CONFIG || {}
-    );
-  } catch {
-    // Ignore when config.js has not been generated yet
+  const root = /** @type {any} */ (globalThis);
+  if (!root[GLOBAL_STATE_KEY]) {
+    root[GLOBAL_STATE_KEY] = { client: null, promise: null };
   }
+  const holder = root[GLOBAL_STATE_KEY];
 
-  const globalCfg =
-    (typeof window !== "undefined" && /** @type {any} */ (window).__APP_CONFIG__) ||
-    (typeof globalThis !== "undefined" && /** @type {any} */ (globalThis).__APP_CONFIG__) ||
-    {};
+  if (holder.client) return holder.client;
+  if (holder.promise) return holder.promise;
 
-  const sources = [importedCfg, globalCfg];
-  const supabaseUrl = pickConfigValue(sources, [
-    "url",
-    "SUPABASE_URL",
-    "supabaseUrl",
-    "VITE_SUPABASE_URL"
-  ]);
-  const supabaseAnonKey = pickConfigValue(sources, [
-    "anonKey",
-    "SUPABASE_ANON_KEY",
-    "supabaseAnonKey",
-    "VITE_SUPABASE_ANON_KEY"
-  ]);
-
-  if (!supabaseUrl || !supabaseAnonKey) {
-    throw new Error(
-      "Konfigurasi Supabase belum tersedia. Pastikan SUPABASE_URL dan SUPABASE_ANON_KEY sudah diisi di Environment Variables Vercel / file .env."
-    );
-  }
-
-  cachedClient = createClient(supabaseUrl, supabaseAnonKey, {
-    auth: {
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: true
+  holder.promise = (async () => {
+    let importedCfg = {};
+    try {
+      const mod = await import("../config.js");
+      importedCfg = /** @type {Record<string, any>} */ (
+        mod?.SUPABASE_CONFIG || mod || {}
+      );
+    } catch {
+      // Ignore when config.js has not been generated yet
     }
+
+    const globalCfg =
+      (typeof window !== "undefined" && /** @type {any} */ (window).__APP_CONFIG__) ||
+      root.__APP_CONFIG__ ||
+      {};
+
+    const sources = [importedCfg, globalCfg];
+    const supabaseUrl = pickConfigValue(sources, [
+      "url",
+      "SUPABASE_URL",
+      "supabaseUrl",
+      "VITE_SUPABASE_URL"
+    ]);
+    const supabaseAnonKey = pickConfigValue(sources, [
+      "anonKey",
+      "SUPABASE_ANON_KEY",
+      "supabaseAnonKey",
+      "VITE_SUPABASE_ANON_KEY"
+    ]);
+
+    if (!supabaseUrl || !supabaseAnonKey) {
+      throw new Error(
+        "Konfigurasi Supabase belum tersedia. Pastikan SUPABASE_URL dan SUPABASE_ANON_KEY sudah diisi di Environment Variables Vercel / file .env."
+      );
+    }
+
+    holder.client = createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true
+      }
+    });
+
+    return holder.client;
+  })().catch((err) => {
+    holder.promise = null;
+    throw err;
   });
 
-  return cachedClient;
+  return holder.promise;
 }
