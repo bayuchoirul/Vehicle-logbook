@@ -33,11 +33,11 @@ import {
 } from "./renderers.js";
 
 /**
- * @param {string} [preferredName]
  * @param {import("../../types.js").FuelPriceOption[]} fuelPrices
+ * @param {string} [preferredName]
  * @returns {import("../../types.js").FuelPriceOption | null}
  */
-function resolveDefaultFuelOption(preferredName, fuelPrices) {
+function resolveDefaultFuelOption(fuelPrices, preferredName) {
   if (!fuelPrices.length) return null;
   const target = String(preferredName || "").trim().toLowerCase();
   if (target) {
@@ -114,7 +114,7 @@ function createModalSubmitHandler({
  * Registers modal openers and form submit handlers for dashboard CRUD actions.
  *
  * @param {{
- *   state: any,
+ *   state: import("../../types.js").DashboardModalState,
  *   getActiveVehicle: () => import("../../types.js").Vehicle | null,
  *   ensureAdminOrToast: () => boolean,
  *   onVehicleCreated: (created: import("../../types.js").Vehicle) => Promise<void>,
@@ -205,8 +205,8 @@ export function registerDashboardModals({
 
     const lastFuel = state.fuelLogs[0];
     const defaultFuel = resolveDefaultFuelOption(
-      lastFuel?.fuel_brand || active.fuel_type,
-      state.fuelPrices
+      state.fuelPrices,
+      lastFuel?.fuel_brand || active.fuel_type
     );
     const selectedProduct =
       defaultFuel?.product_name || lastFuel?.fuel_brand || active.fuel_type || "Pertamax";

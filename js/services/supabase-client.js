@@ -34,7 +34,9 @@ export async function getSupabaseClient() {
   let importedCfg = {};
   try {
     const mod = await import("../config.js");
-    importedCfg = mod?.SUPABASE_CONFIG || mod?.default || {};
+    importedCfg = /** @type {Record<string, any>} */ (
+      mod?.SUPABASE_CONFIG || {}
+    );
   } catch {
     // Ignore when config.js has not been generated yet
   }

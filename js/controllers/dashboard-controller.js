@@ -182,8 +182,13 @@ async function syncVehicleTaxDatesFromLogs() {
       state.vehicles = state.vehicles.map((v) =>
         v.id === vehicle.id ? { ...v, ...updated } : v
       );
-    } catch {
-      // Keep local reconciliation result even if background sync fails
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? `Sinkronisasi tanggal pajak gagal: ${err.message}`
+          : "Sinkronisasi tanggal pajak gagal.",
+        "error"
+      );
     }
   }
 }

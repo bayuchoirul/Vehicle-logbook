@@ -120,11 +120,11 @@ node scripts/build-config.js
 ```
 
 ### 5. Compile Tailwind CSS
-Kompilasi `src/input.css` menjadi `css/styles.css` (sesuaikan dengan skrip pada `package.json` Anda):
+Kompilasi `src/input.css` menjadi `css/output.css`:
 ```bash
 npm run build
 # atau secara manual menggunakan Tailwind CLI:
-npx @tailwindcss/cli -i ./src/input.css -o ./css/styles.css
+npx @tailwindcss/cli -i ./src/input.css -o ./css/output.css
 ```
 
 ### 6. Jalankan Aplikasi

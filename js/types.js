@@ -163,4 +163,17 @@
  * @property {number} secondaryWearPct
  */
 
+/**
+ * @typedef {Object} DashboardModalState
+ * @property {boolean} isAdmin
+ * @property {Vehicle[]} vehicles
+ * @property {string} activeVehicleId
+ * @property {FuelPriceOption[]} fuelPrices
+ * @property {VehicleComponentRule[]} componentRules
+ * @property {"AUTO" | "ALL" | "matic" | "bebek" | string} selectedVehicleTypeFilter
+ * @property {string} selectedBadgeFilter
+ * @property {FuelLog[]} fuelLogs
+ * @property {MaintenanceLog[]} maintenanceLogs
+ */
+
 export {};
