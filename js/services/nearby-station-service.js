@@ -3,7 +3,10 @@ import {
   summarizeFallbackStations
 } from "../utils/station-finder.js";
 
-const OVERPASS_ENDPOINT = "https://overpass-api.de/api/interpreter";
+const OVERPASS_ENDPOINTS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter"
+];
 
 /**
  * Resolves the user's current coordinates via browser Geolocation API.
@@ -27,7 +30,11 @@ export function getCurrentBrowserPosition(options = {}) {
       },
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
-          reject(new Error("Izin lokasi ditolak. Aktifkan izin lokasi di browser untuk mencari SPBU terdekat."));
+          reject(
+            new Error(
+              "Izin lokasi ditolak. Aktifkan izin lokasi di browser untuk mencari SPBU terdekat."
+            )
+          );
           return;
         }
         if (err.code === err.TIMEOUT) {
@@ -47,6 +54,40 @@ export function getCurrentBrowserPosition(options = {}) {
 }
 
 /**
+ * Fetches fuel stations from a single Overpass mirror using a CORS-safe GET request.
+ *
+ * @param {string} endpoint
+ * @param {string} query
+ * @param {number} timeoutMs
+ * @returns {Promise<any>}
+ */
+async function queryOverpassEndpoint(endpoint, query, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const url = `${endpoint}?data=${encodeURIComponent(query)}`;
+    const response = await fetch(url, {
+      method: "GET",
+      signal: controller.signal
+    });
+
+    if (!response.ok) {
+      throw new Error(`Server peta merespons status ${response.status}.`);
+    }
+
+    return await response.json();
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error("Koneksi ke server pencarian SPBU terlalu lambat.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * Queries OpenStreetMap Overpass API for fuel stations around given coordinates.
  *
  * @param {{ lat: number, lon: number }} coords
@@ -59,35 +100,23 @@ export async function fetchNearbyStationsFromOverpass(
   radiusMeters = 3000,
   timeoutMs = 6000
 ) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
   const query = `[out:json][timeout:6];(node["amenity"="fuel"](around:${radiusMeters},${coords.lat},${coords.lon});way["amenity"="fuel"](around:${radiusMeters},${coords.lat},${coords.lon}););out center tags 20;`;
 
-  try {
-    const response = await fetch(OVERPASS_ENDPOINT, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"
-      },
-      body: `data=${encodeURIComponent(query)}`,
-      signal: controller.signal
-    });
+  /** @type {unknown} */
+  let lastError = null;
 
-    if (!response.ok) {
-      throw new Error(`Server peta merespons status ${response.status}.`);
+  for (const endpoint of OVERPASS_ENDPOINTS) {
+    try {
+      const json = await queryOverpassEndpoint(endpoint, query, timeoutMs);
+      return parseOverpassStations(json, coords, 5);
+    } catch (err) {
+      lastError = err;
     }
-
-    const json = await response.json();
-    return parseOverpassStations(json, coords, 5);
-  } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") {
-      throw new Error("Koneksi ke server pencarian SPBU terlalu lambat.");
-    }
-    throw err;
-  } finally {
-    clearTimeout(timer);
   }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("Server pencarian SPBU sedang sibuk.");
 }
 
 /**
