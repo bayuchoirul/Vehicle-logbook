@@ -3,10 +3,7 @@ import {
   summarizeFallbackStations
 } from "../utils/station-finder.js";
 
-const OVERPASS_ENDPOINTS = [
-  "https://overpass-api.de/api/interpreter",
-  "https://overpass.private.coffee/api/interpreter"
-];
+const OVERPASS_FALLBACK_ENDPOINT = "https://overpass-api.de/api/interpreter";
 
 /**
  * Resolves the user's current coordinates via browser Geolocation API.
@@ -54,29 +51,59 @@ export function getCurrentBrowserPosition(options = {}) {
 }
 
 /**
- * Fetches fuel stations from a single Overpass mirror using a CORS-safe GET request.
+ * Queries same-origin /api/nearby-stations first (CORS-free on Vercel),
+ * falling back to direct Overpass GET for plain static local servers.
  *
- * @param {string} endpoint
- * @param {string} query
- * @param {number} timeoutMs
- * @returns {Promise<any>}
+ * @param {{ lat: number, lon: number }} coords
+ * @param {number} [radiusMeters=3000]
+ * @param {number} [timeoutMs=7000]
+ * @returns {Promise<import("../utils/station-finder.js").NearbyStation[]>}
  */
-async function queryOverpassEndpoint(endpoint, query, timeoutMs) {
+export async function fetchNearbyStationsFromOverpass(
+  coords,
+  radiusMeters = 3000,
+  timeoutMs = 7000
+) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const url = `${endpoint}?data=${encodeURIComponent(query)}`;
-    const response = await fetch(url, {
+    const apiUrl = `/api/nearby-stations?lat=${encodeURIComponent(
+      String(coords.lat)
+    )}&lon=${encodeURIComponent(String(coords.lon))}&radius=${encodeURIComponent(
+      String(radiusMeters)
+    )}`;
+
+    const apiRes = await fetch(apiUrl, {
       method: "GET",
+      headers: { Accept: "application/json" },
       signal: controller.signal
     });
 
-    if (!response.ok) {
-      throw new Error(`Server peta merespons status ${response.status}.`);
+    if (apiRes.ok) {
+      const json = await apiRes.json();
+      return parseOverpassStations(json, coords, 5);
     }
 
-    return await response.json();
+    // Fallback untuk preview lokal tanpa Vercel serverless (/api mengembalikan 404/405)
+    if (apiRes.status === 404 || apiRes.status === 405) {
+      const query = `[out:json][timeout:6];(node["amenity"="fuel"](around:${radiusMeters},${coords.lat},${coords.lon});way["amenity"="fuel"](around:${radiusMeters},${coords.lat},${coords.lon}););out center 20;`;
+      const directRes = await fetch(
+        `${OVERPASS_FALLBACK_ENDPOINT}?data=${encodeURIComponent(query)}`,
+        {
+          method: "GET",
+          headers: { Accept: "application/json" },
+          signal: controller.signal
+        }
+      );
+      if (!directRes.ok) {
+        throw new Error(`Server peta merespons status ${directRes.status}.`);
+      }
+      const directJson = await directRes.json();
+      return parseOverpassStations(directJson, coords, 5);
+    }
+
+    throw new Error(`Server pencarian SPBU merespons status ${apiRes.status}.`);
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") {
       throw new Error("Koneksi ke server pencarian SPBU terlalu lambat.");
@@ -85,38 +112,6 @@ async function queryOverpassEndpoint(endpoint, query, timeoutMs) {
   } finally {
     clearTimeout(timer);
   }
-}
-
-/**
- * Queries OpenStreetMap Overpass API for fuel stations around given coordinates.
- *
- * @param {{ lat: number, lon: number }} coords
- * @param {number} [radiusMeters=3000]
- * @param {number} [timeoutMs=6000]
- * @returns {Promise<import("../utils/station-finder.js").NearbyStation[]>}
- */
-export async function fetchNearbyStationsFromOverpass(
-  coords,
-  radiusMeters = 3000,
-  timeoutMs = 6000
-) {
-  const query = `[out:json][timeout:6];(node["amenity"="fuel"](around:${radiusMeters},${coords.lat},${coords.lon});way["amenity"="fuel"](around:${radiusMeters},${coords.lat},${coords.lon}););out center tags 20;`;
-
-  /** @type {unknown} */
-  let lastError = null;
-
-  for (const endpoint of OVERPASS_ENDPOINTS) {
-    try {
-      const json = await queryOverpassEndpoint(endpoint, query, timeoutMs);
-      return parseOverpassStations(json, coords, 5);
-    } catch (err) {
-      lastError = err;
-    }
-  }
-
-  throw lastError instanceof Error
-    ? lastError
-    : new Error("Server pencarian SPBU sedang sibuk.");
 }
 
 /**
@@ -143,7 +138,7 @@ export async function findNearbyStations({
 
   try {
     const coords = await getCurrentBrowserPosition();
-    const liveStations = await fetchNearbyStationsFromOverpass(coords, radiusMeters, 6000);
+    const liveStations = await fetchNearbyStationsFromOverpass(coords, radiusMeters, 7000);
 
     if (liveStations.length > 0) {
       return {
