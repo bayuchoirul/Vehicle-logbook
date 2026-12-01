@@ -196,3 +196,13 @@ test("calculateNextTaxDueDate and service/brand summaries work accurately", () =
   ]);
   assert.equal(brands[0].brand, "Pertalite");
 });
+
+// Tambahkan parseNumericInput ke daftar import dari "../js/utils/metrics.js", lalu:
+test("parseNumericInput handles dot/comma decimals and empty values", () => {
+  assert.equal(parseNumericInput("20200"), 20200);
+  assert.equal(parseNumericInput("3,7"), 3.7);
+  assert.equal(parseNumericInput("3.7"), 3.7);
+  assert.equal(parseNumericInput("0"), 0);
+  assert.equal(Number.isNaN(parseNumericInput("")), true);
+  assert.equal(Number.isNaN(parseNumericInput(null)), true);
+});

@@ -150,6 +150,22 @@ export function formatMonthYearID(monthKey) {
 }
 
 /**
+ * Parses numeric form input supporting both dot and comma decimal separators.
+ *
+ * @param {unknown} value
+ * @returns {number}
+ */
+export function parseNumericInput(value) {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : NaN;
+  }
+  const raw = String(value ?? "").trim();
+  if (!raw) return NaN;
+  const parsed = Number(raw.replace(/\s+/g, "").replace(",", "."));
+  return Number.isFinite(parsed) ? parsed : NaN;
+}
+
+/**
  * @param {number} totalCost
  * @param {number} pricePerLiter
  * @returns {number}
