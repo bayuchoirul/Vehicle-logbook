@@ -13,6 +13,21 @@ export const MONTHS_SHORT_ID = [
   "Des"
 ];
 
+export const MONTHS_FULL_ID = [
+  "Januari",
+  "Februari",
+  "Maret",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Agustus",
+  "September",
+  "Oktober",
+  "November",
+  "Desember"
+];
+
 const ISO_DATE_PREFIX_RE = /^(\d{4})-(\d{2})-(\d{2})/;
 const MS_PER_DAY = 86400000;
 
@@ -108,6 +123,19 @@ export function formatDateID(isoDate) {
   const day = match[3];
   const monthLabel = MONTHS_SHORT_ID[monthIdx] || match[2];
   return `${day} ${monthLabel} ${year}`;
+}
+
+/**
+ * Formats a YYYY-MM month key into Indonesian long format (e.g. "November 2026").
+ *
+ * @param {string} monthKey
+ * @returns {string}
+ */
+export function formatMonthYearID(monthKey) {
+  const match = /^(\d{4})-(\d{2})/.exec(String(monthKey || ""));
+  if (!match) return String(monthKey || "—");
+  const monthIdx = Number(match[2]) - 1;
+  return `${MONTHS_FULL_ID[monthIdx] || match[2]} ${match[1]}`;
 }
 
 /**

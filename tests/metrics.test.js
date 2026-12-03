@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildMonthlyReportCsv,
   calculateLitersFromCost,
   calculateNextTaxDueDate,
   formatMonthlyReportText,
+  parseNumericInput,
+  resolveDefaultReportMonth,
   summarizeFuelBrandBreakdown,
   summarizeMonthlyReport,
   summarizeMonthlySpend,
@@ -197,7 +200,6 @@ test("calculateNextTaxDueDate and service/brand summaries work accurately", () =
   assert.equal(brands[0].brand, "Pertalite");
 });
 
-// Tambahkan parseNumericInput ke daftar import dari "../js/utils/metrics.js", lalu:
 test("parseNumericInput handles dot/comma decimals and empty values", () => {
   assert.equal(parseNumericInput("20200"), 20200);
   assert.equal(parseNumericInput("3,7"), 3.7);
@@ -205,4 +207,63 @@ test("parseNumericInput handles dot/comma decimals and empty values", () => {
   assert.equal(parseNumericInput("0"), 0);
   assert.equal(Number.isNaN(parseNumericInput("")), true);
   assert.equal(Number.isNaN(parseNumericInput(null)), true);
+});
+
+test("resolveDefaultReportMonth prefers current month when active or empty", () => {
+  const fuelLogs = [
+    { id: "f1", vehicle_id: "v1", logged_at: "2026-09-10", odometer_km: 100, liters: 2, total_cost: 20000 },
+    { id: "f2", vehicle_id: "v1", logged_at: "2026-11-10", odometer_km: 200, liters: 2, total_cost: 20000 }
+  ];
+
+  assert.equal(resolveDefaultReportMonth(fuelLogs, [], "2026-11-29"), "2026-11");
+  assert.equal(resolveDefaultReportMonth([], [], "2026-11-29"), "2026-11");
+  assert.equal(resolveDefaultReportMonth(fuelLogs, [], "2026-12-03"), "2026-11");
+  assert.equal(
+    resolveDefaultReportMonth(
+      [],
+      [{ id: "m1", vehicle_id: "v1", logged_at: "2026-10-01", odometer_km: 150, category: "oil_change", title: "Oli Mesin", total_cost: 50000 }],
+      "2026-12-03"
+    ),
+    "2026-10"
+  );
+});
+
+test("buildMonthlyReportCsv emits BOM, headers, rows, escaped quotes, and summary", () => {
+  const vehicle = { id: "v1", name: "Vario", plate_number: "B 6667 ZNO", initial_odometer_km: 52840 };
+
+  const fuelLogs = [
+    {
+      id: "f1",
+      vehicle_id: "v1",
+      logged_at: "2026-11-10",
+      odometer_km: 52920,
+      liters: 2.21,
+      total_cost: 22100,
+      fuel_brand: "Pertalite",
+      station_name: 'SPBU "Cinere"'
+    }
+  ];
+
+  const maintenanceLogs = [
+    {
+      id: "m1",
+      vehicle_id: "v1",
+      logged_at: "2026-11-15",
+      odometer_km: 52950,
+      category: "oil_change",
+      title: "Ganti Oli Mesin",
+      workshop_name: 'AHASS "Depok"',
+      total_cost: 85000
+    }
+  ];
+
+  const report = summarizeMonthlyReport(vehicle, fuelLogs, maintenanceLogs, "2026-11");
+  const csv = buildMonthlyReportCsv(report);
+
+  assert.equal(csv.startsWith("\uFEFF"), true);
+  assert.match(csv, /"Tanggal","Jenis","Odometer \(km\)","Deskripsi \/ Produk","Volume \(L\)","Lokasi \/ Bengkel","Biaya \(Rp\)"/);
+  assert.match(csv, /"2026-11-10","BBM","52920","Pertalite","2.21","SPBU ""Cinere""","22100"/);
+  assert.match(csv, /"2026-11-15","Servis","52950","Ganti Oli Mesin","","AHASS ""Depok""","85000"/);
+  assert.match(csv, /"Ringkasan Bulan","November 2026","Jarak: 110 km","BBM: 22100","Servis: 85000","Total","107100"/);
+  assert.equal(csv.includes("\r\n"), true);
 });

@@ -12,6 +12,7 @@ import { formatDateID } from "../utils/date.js";
 import {
   bindModalDismissHandlers,
   closeModal,
+  createModalSubmitHandler,
   escapeHtml,
   openModal,
   populateVehicleSelect,
@@ -19,7 +20,6 @@ import {
   renderUserRoleBadge,
   resolveInitialVehicleId,
   saveActiveVehicleId,
-  setButtonLoading,
   setInputValue,
   setModalError,
   showToast
@@ -227,12 +227,35 @@ async function loadLogsForActiveVehicle() {
   }
 
   saveActiveVehicleId(state.activeVehicleId);
-  const [fuelLogs, maintenanceLogs] = await Promise.all([
+  const [fuelResult, maintResult] = await Promise.allSettled([
     listFuelLogs(state.activeVehicleId),
     listMaintenanceLogs(state.activeVehicleId)
   ]);
-  state.fuelLogs = fuelLogs;
-  state.maintenanceLogs = maintenanceLogs;
+
+  if (fuelResult.status === "fulfilled") {
+    state.fuelLogs = fuelResult.value;
+  } else {
+    state.fuelLogs = [];
+    showToast(
+      fuelResult.reason instanceof Error
+        ? fuelResult.reason.message
+        : "Gagal memuat log BBM.",
+      "error"
+    );
+  }
+
+  if (maintResult.status === "fulfilled") {
+    state.maintenanceLogs = maintResult.value;
+  } else {
+    state.maintenanceLogs = [];
+    showToast(
+      maintResult.reason instanceof Error
+        ? maintResult.reason.message
+        : "Gagal memuat log servis.",
+      "error"
+    );
+  }
+
   renderLogsList();
 }
 
@@ -365,75 +388,59 @@ function bindLogsEvents() {
     }
   });
 
-  qs("#form-edit-fuel")?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (!ensureAdminOrToast("mengedit")) return;
+  qs("#form-edit-fuel")?.addEventListener(
+    "submit",
+    createModalSubmitHandler({
+      modalId: "modal-edit-fuel",
+      buttonSelector: "#btn-submit-edit-fuel",
+      fallbackError: "Gagal memperbarui catatan BBM.",
+      guard: () => ensureAdminOrToast("mengedit"),
+      onSubmit: async (formData) => {
+        const id = String(formData.get("id") || "");
+        await updateFuelLog(id, {
+          logged_at: String(formData.get("logged_at") || ""),
+          odometer_km: parseNumericInput(formData.get("odometer_km"), 0),
+          fuel_brand: String(formData.get("fuel_brand") || "Pertamax"),
+          price_per_liter: parseNumericInput(formData.get("price_per_liter"), 0),
+          total_cost: parseNumericInput(formData.get("total_cost"), 0),
+          station_name: String(formData.get("station_name") || ""),
+          is_full_tank: formData.get("is_full_tank") === "on"
+        });
 
-    setModalError("modal-edit-fuel", "");
-    const form = /** @type {HTMLFormElement} */ (event.target);
-    const submitBtn = /** @type {HTMLButtonElement | null} */ (qs("#btn-submit-edit-fuel"));
-    setButtonLoading(submitBtn, true);
+        closeModal("modal-edit-fuel");
+        await loadLogsForActiveVehicle();
+        showToast("Catatan BBM berhasil diperbarui.", "success");
+      }
+    })
+  );
 
-    try {
-      const formData = new FormData(form);
-      const id = String(formData.get("id") || "");
-      await updateFuelLog(id, {
-        logged_at: String(formData.get("logged_at") || ""),
-        odometer_km: parseNumericInput(formData.get("odometer_km"), 0),
-        fuel_brand: String(formData.get("fuel_brand") || "Pertamax"),
-        price_per_liter: parseNumericInput(formData.get("price_per_liter"), 0),
-        total_cost: parseNumericInput(formData.get("total_cost"), 0),
-        station_name: String(formData.get("station_name") || ""),
-        is_full_tank: formData.get("is_full_tank") === "on"
-      });
+  qs("#form-edit-maint")?.addEventListener(
+    "submit",
+    createModalSubmitHandler({
+      modalId: "modal-edit-maint",
+      buttonSelector: "#btn-submit-edit-maint",
+      fallbackError: "Gagal memperbarui catatan servis.",
+      guard: () => ensureAdminOrToast("mengedit"),
+      onSubmit: async (formData) => {
+        const id = String(formData.get("id") || "");
+        const nextDueKm = parseNumericInput(formData.get("next_due_km"), 0);
 
-      closeModal("modal-edit-fuel");
-      await loadLogsForActiveVehicle();
-      showToast("Catatan BBM berhasil diperbarui.", "success");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Gagal memperbarui catatan BBM.";
-      setModalError("modal-edit-fuel", msg);
-      showToast(msg, "error");
-    } finally {
-      setButtonLoading(submitBtn, false);
-    }
-  });
+        await updateMaintenanceLog(id, {
+          logged_at: String(formData.get("logged_at") || ""),
+          odometer_km: parseNumericInput(formData.get("odometer_km"), 0),
+          category: String(formData.get("category") || "other"),
+          title: String(formData.get("title") || ""),
+          workshop_name: String(formData.get("workshop_name") || ""),
+          total_cost: parseNumericInput(formData.get("total_cost"), 0),
+          next_due_km: nextDueKm > 0 ? nextDueKm : null
+        });
 
-  qs("#form-edit-maint")?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (!ensureAdminOrToast("mengedit")) return;
-
-    setModalError("modal-edit-maint", "");
-    const form = /** @type {HTMLFormElement} */ (event.target);
-    const submitBtn = /** @type {HTMLButtonElement | null} */ (qs("#btn-submit-edit-maint"));
-    setButtonLoading(submitBtn, true);
-
-    try {
-      const formData = new FormData(form);
-      const id = String(formData.get("id") || "");
-      const nextDueKm = parseNumericInput(formData.get("next_due_km"), 0);
-
-      await updateMaintenanceLog(id, {
-        logged_at: String(formData.get("logged_at") || ""),
-        odometer_km: parseNumericInput(formData.get("odometer_km"), 0),
-        category: String(formData.get("category") || "other"),
-        title: String(formData.get("title") || ""),
-        workshop_name: String(formData.get("workshop_name") || ""),
-        total_cost: parseNumericInput(formData.get("total_cost"), 0),
-        next_due_km: nextDueKm > 0 ? nextDueKm : null
-      });
-
-      closeModal("modal-edit-maint");
-      await loadLogsForActiveVehicle();
-      showToast("Catatan servis berhasil diperbarui.", "success");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Gagal memperbarui catatan servis.";
-      setModalError("modal-edit-maint", msg);
-      showToast(msg, "error");
-    } finally {
-      setButtonLoading(submitBtn, false);
-    }
-  });
+        closeModal("modal-edit-maint");
+        await loadLogsForActiveVehicle();
+        showToast("Catatan servis berhasil diperbarui.", "success");
+      }
+    })
+  );
 }
 
 async function initLogsPage() {

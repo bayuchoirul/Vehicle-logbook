@@ -1,0 +1,207 @@
+import { findNearbyStations } from "../../services/nearby-station-service.js";
+import { escapeHtml, qs, showToast } from "../../utils/dom.js";
+import { summarizeFallbackStations } from "../../utils/station-finder.js";
+
+const DEFAULT_GMAPS_URL = "https://www.google.com/maps/search/?api=1&query=SPBU%20terdekat";
+
+const STATION_BRAND_BADGE = {
+  Pertamina: "bg-rose-100 text-rose-800",
+  Shell: "bg-amber-100 text-amber-800",
+  BP: "bg-emerald-100 text-emerald-800",
+  Vivo: "bg-sky-100 text-sky-800",
+  Lainnya: "bg-slate-200/80 text-slate-700"
+};
+
+/**
+ * Creates the Nearby SPBU card controller (GPS lookup, fallback history list, quick fill).
+ *
+ * @param {{
+ *   getFuelLogs: () => import("../../types.js").FuelLog[],
+ *   isAdmin: () => boolean,
+ *   onQuickFill: (prefill: { stationName: string, fuelHint: string }) => void
+ * }} ctx
+ * @returns {{
+ *   bind: () => void,
+ *   render: () => void,
+ *   reset: () => void,
+ *   lookup: () => Promise<void>
+ * }}
+ */
+export function createNearbyStationsController({ getFuelLogs, isAdmin, onQuickFill }) {
+  /** @type {import("../../types.js").NearbyStationsState} */
+  let nearbyState = { loading: false, mode: "idle", warningMessage: "", items: [] };
+
+  const render = () => {
+    const bodyEl = qs("#nearby-stations-body");
+    if (!bodyEl) return;
+
+    const subtitleEl = qs("#nearby-stations-subtitle");
+    const { loading, mode, warningMessage } = nearbyState;
+
+    const stations =
+      mode === "idle" ? summarizeFallbackStations(getFuelLogs(), 5) : nearbyState.items;
+
+    if (subtitleEl) {
+      if (loading) {
+        subtitleEl.textContent = "Mengambil koordinat GPS & mencari SPBU radius 3 km...";
+      } else if (mode === "live") {
+        subtitleEl.textContent = `Menampilkan ${stations.length} SPBU terdekat dalam radius 3 km dari posisi GPS Anda`;
+      } else if (mode === "fallback") {
+        subtitleEl.textContent = "Menampilkan riwayat SPBU lokal dari catatan pengisian Anda";
+      } else {
+        subtitleEl.textContent = "Klik 'Cari SPBU Terdekat' untuk deteksi GPS radius 3 km";
+      }
+    }
+
+    const gmapsLink = /** @type {HTMLAnchorElement | null} */ (qs("#link-nearby-gmaps"));
+    if (gmapsLink) {
+      gmapsLink.href = stations[0]?.mapsUrl || DEFAULT_GMAPS_URL;
+    }
+
+    if (loading) {
+      bodyEl.innerHTML = `
+      <div class="rounded-xl border border-sky-100 bg-sky-50/70 px-4 py-3 text-xs font-medium text-sky-800">
+        Sedang mendeteksi lokasi GPS dan mencari SPBU di sekitar Anda...
+      </div>
+    `;
+      return;
+    }
+
+    const warningHtml = warningMessage
+      ? `<div class="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2 text-xs text-amber-800">${escapeHtml(
+          warningMessage
+        )}</div>`
+      : "";
+
+    if (!stations.length) {
+      bodyEl.innerHTML = `${warningHtml}<p class="text-sm text-slate-500">Belum ada daftar SPBU. Klik <strong>Cari SPBU Terdekat</strong> untuk mencari menggunakan GPS perangkat Anda.</p>`;
+      return;
+    }
+
+    const admin = isAdmin();
+    const listHtml = stations
+      .map((station) => {
+        const badgeCls = STATION_BRAND_BADGE[station.brand] || STATION_BRAND_BADGE.Lainnya;
+        const distBadgeCls =
+          station.source === "live"
+            ? "bg-emerald-100 text-emerald-800"
+            : "bg-slate-200/80 text-slate-700";
+
+        const metaSub =
+          station.source === "live"
+            ? "OpenStreetMap • Klik Rute untuk navigasi"
+            : station.lastFuelProduct
+              ? `Produk terakhir: ${station.lastFuelProduct}`
+              : "Riwayat pengisian kendaraan ini";
+
+        const quickFillBtn = admin
+          ? `<button
+            type="button"
+            data-quick-fill-station="${escapeHtml(station.name)}"
+            data-quick-fill-brand="${escapeHtml(
+              station.lastFuelProduct || (station.brand !== "Lainnya" ? station.brand : "")
+            )}"
+            class="shrink-0 rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-sky-700 transition"
+          >
+            + Isi di Sini
+          </button>`
+          : "";
+
+        return `
+        <div class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded-md px-2 py-0.5 text-[10px] font-bold ${badgeCls}">${escapeHtml(
+          station.brand
+        )}</span>
+              <p class="text-sm font-semibold text-slate-900 break-words">${escapeHtml(
+                station.name
+              )}</p>
+              ${
+                station.distanceLabel
+                  ? `<span class="rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${distBadgeCls}">${escapeHtml(
+                      station.distanceLabel
+                    )}</span>`
+                  : ""
+              }
+            </div>
+            <p class="mt-0.5 text-xs text-slate-500">${escapeHtml(metaSub)}</p>
+          </div>
+          <div class="flex shrink-0 items-center gap-2">
+            <a
+              href="${escapeHtml(station.mapsUrl)}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition"
+            >
+              Rute
+            </a>
+            ${quickFillBtn}
+          </div>
+        </div>
+      `;
+      })
+      .join("");
+
+    bodyEl.innerHTML = warningHtml + listHtml;
+  };
+
+  const reset = () => {
+    nearbyState = { loading: false, mode: "idle", warningMessage: "", items: [] };
+    render();
+  };
+
+  const lookup = async () => {
+    if (nearbyState.loading) return;
+
+    const btn = /** @type {HTMLButtonElement | null} */ (qs("#btn-find-nearby-stations"));
+    nearbyState.loading = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Mencari GPS...";
+    }
+    render();
+
+    try {
+      const result = await findNearbyStations({
+        fuelLogs: getFuelLogs(),
+        radiusMeters: 3000,
+        limit: 5
+      });
+
+      nearbyState.mode = result.source;
+      nearbyState.items = result.stations;
+      nearbyState.warningMessage = result.warningMessage;
+
+      if (result.source === "live") {
+        showToast(`Ditemukan ${result.stations.length} SPBU terdekat.`, "success");
+      } else if (result.warningMessage) {
+        showToast(result.warningMessage, "info");
+      }
+    } finally {
+      nearbyState.loading = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Perbarui Lokasi";
+      }
+      render();
+    }
+  };
+
+  const bind = () => {
+    qs("#btn-find-nearby-stations")?.addEventListener("click", async () => {
+      await lookup();
+    });
+
+    qs("#nearby-stations-body")?.addEventListener("click", (event) => {
+      const target = /** @type {HTMLElement} */ (event.target);
+      const btn = target.closest("[data-quick-fill-station]");
+      if (!btn) return;
+      const stationName = btn.getAttribute("data-quick-fill-station") || "";
+      const fuelHint = btn.getAttribute("data-quick-fill-brand") || "";
+      onQuickFill({ stationName, fuelHint });
+    });
+  };
+
+  return { bind, render, reset, lookup };
+}

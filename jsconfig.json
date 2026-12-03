@@ -10,5 +10,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["js/**/*.js", "scripts/**/*.js", "tests/**/*.js"]
+  "include": ["api/**/*.js", "js/**/*.js", "scripts/**/*.js", "tests/**/*.js"]
 }

@@ -37,6 +37,8 @@ Proyek ini menerapkan pola arsitektur berlapis (*Layered Architecture*) dengan p
 
 ```text
 vehicle-logbook/
+├── api/
+│   └── nearby-stations.js         # Serverless proxy Overpass/Nominatim untuk pencarian SPBU
 ├── css/
 │   └── output.css                 # Output hasil compile Tailwind CSS
 ├── database/
@@ -46,26 +48,35 @@ vehicle-logbook/
 │   ├── types.js                   # JSDoc typedefs untuk checkJs
 │   ├── controllers/
 │   │   ├── dashboard/
+│   │   │   ├── component-rules-view.js  # Tampilan evaluasi keausan komponen
 │   │   │   ├── modals.js          # Handler modal & form dashboard
+│   │   │   ├── monthly-report.js  # Laporan bulanan BBM & servis
+│   │   │   ├── nearby-stations.js # Kartu pencarian SPBU terdekat
 │   │   │   └── renderers.js       # Renderer KPI, grafik & matriks komponen
 │   │   ├── dashboard-controller.js
 │   │   ├── login-controller.js
 │   │   └── logs-controller.js
 │   ├── services/
 │   │   ├── auth-service.js
+│   │   ├── nearby-station-service.js  # Klien pencarian SPBU + fallback riwayat
 │   │   ├── supabase-client.js
 │   │   └── vehicle-service.js
 │   └── utils/
 │       ├── component-rules.js     # Inferensi tipe motor & evaluasi keausan komponen
 │       ├── date.js                # Helper kalender & format tanggal Indonesia
 │       ├── dom.js
-│       └── metrics.js
+│       ├── metrics.js
+│       └── station-finder.js      # Parsing Overpass, jarak & tautan Google Maps
 ├── scripts/
 │   └── build-config.js            # Generator js/config.js dari ENV
 ├── src/
 │   └── input.css                  # Entry point Tailwind CSS v4
 ├── tests/
-│   └── metrics.test.js            # Unit test native node:test
+│   ├── api-nearby-stations.test.js  # Unit test handler serverless SPBU
+│   ├── component-rules.test.js      # Unit test aturan komponen
+│   ├── date.test.js                 # Unit test helper tanggal
+│   ├── metrics.test.js              # Unit test kalkulasi metrik & laporan
+│   └── station-finder.test.js       # Unit test pencarian SPBU
 ├── index.html                     # Dashboard utama
 ├── logs.html                      # Tabel riwayat lengkap + edit/hapus log
 ├── login.html                     # Halaman login & registrasi
@@ -134,12 +145,16 @@ Buka direktori proyek menggunakan server HTTP lokal (misalnya `npx serve .`) dan
 
 ## 🧪 Pengujian (Testing)
 
-Proyek ini menggunakan modul bawaan Node.js (`node:test`) untuk menguji akurasi fungsi perhitungan metrik pada `js/utils/metrics.js`. Jalankan pengujian dengan perintah:
+Proyek ini menggunakan modul bawaan Node.js (`node:test`) untuk menguji logika kalkulasi metrik, helper tanggal, aturan komponen, pencarian SPBU, dan handler serverless `api/nearby-stations.js`. Jalankan seluruh rangkaian pengujian dengan perintah:
 
 ```bash
-node --test tests/metrics.test.js
-# atau
 npm test
+```
+
+Untuk memeriksa keamanan tipe JSDoc pada seluruh berkas JavaScript tanpa menghasilkan *build*:
+
+```bash
+npm run typecheck
 ```
 
 ---

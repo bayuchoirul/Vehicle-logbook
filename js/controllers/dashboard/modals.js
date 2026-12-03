@@ -12,6 +12,7 @@ import {
 import { formatDateID, getLocalTodayIso } from "../../utils/date.js";
 import {
   closeModal,
+  createModalSubmitHandler,
   openModal,
   qs,
   setButtonLoading,
@@ -71,44 +72,17 @@ export function updateFuelLitersPreview() {
 }
 
 /**
- * Wraps modal form submissions with admin check, error clearing, loading spinner,
- * and unified error/toast handling.
+ * Registers modal openers and form submit handlers for dashboard CRUD actions.
  *
  * @param {{
- *   modalId: string,
- *   buttonSelector: string,
- *   fallbackError: string,
+ *   state: import("../../types.js").DashboardModalState,
+ *   getActiveVehicle: () => import("../../types.js").Vehicle | null,
  *   ensureAdminOrToast: () => boolean,
- *   onSubmit: (formData: FormData, form: HTMLFormElement) => Promise<void>
- * }} config
+ *   onVehicleCreated: (created: import("../../types.js").Vehicle) => Promise<void>,
+ *   onVehicleUpdated: () => void,
+ *   onDataChanged: (meta?: { loggedAt?: string }) => Promise<void>
+ * }} ctx
  */
-function createModalSubmitHandler({
-  modalId,
-  buttonSelector,
-  fallbackError,
-  ensureAdminOrToast,
-  onSubmit
-}) {
-  return async (/** @type {SubmitEvent} */ event) => {
-    event.preventDefault();
-    if (!ensureAdminOrToast()) return;
-
-    setModalError(modalId, "");
-    const form = /** @type {HTMLFormElement} */ (event.target);
-    const submitBtn = /** @type {HTMLButtonElement | null} */ (qs(buttonSelector));
-    setButtonLoading(submitBtn, true);
-
-    try {
-      await onSubmit(new FormData(form), form);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : fallbackError;
-      setModalError(modalId, msg);
-      showToast(msg, "error");
-    } finally {
-      setButtonLoading(submitBtn, false);
-    }
-  };
-}
 
 /**
  * Registers modal openers and form submit handlers for dashboard CRUD actions.
@@ -119,10 +93,11 @@ function createModalSubmitHandler({
  *   ensureAdminOrToast: () => boolean,
  *   onVehicleCreated: (created: import("../../types.js").Vehicle) => Promise<void>,
  *   onVehicleUpdated: () => void,
- *   onDataChanged: () => Promise<void>
+ *   onDataChanged: (meta?: { loggedAt?: string }) => Promise<void>
  * }} ctx
  */
 export function registerDashboardModals({
+
   state,
   getActiveVehicle,
   ensureAdminOrToast,
@@ -186,7 +161,10 @@ export function registerDashboardModals({
     openModal("modal-edit-vehicle");
   };
 
-  const openFuelModal = () => {
+  /**
+   * @param {{ stationName?: string, fuelHint?: string }} [prefill]
+   */
+  const openFuelModal = (prefill = {}) => {
     if (!ensureAdminOrToast()) return;
     const active = getActiveVehicle();
     if (!active) {
@@ -206,7 +184,7 @@ export function registerDashboardModals({
     const lastFuel = state.fuelLogs[0];
     const defaultFuel = resolveDefaultFuelOption(
       state.fuelPrices,
-      lastFuel?.fuel_brand || active.fuel_type
+      prefill.fuelHint || lastFuel?.fuel_brand || active.fuel_type
     );
     const selectedProduct =
       defaultFuel?.product_name || lastFuel?.fuel_brand || active.fuel_type || "Pertamax";
@@ -230,8 +208,12 @@ export function registerDashboardModals({
     setInputValue("#fuel-total", "");
 
     const stationInput = /** @type {HTMLInputElement | null} */ (qs("#fuel-station"));
-    if (stationInput && !stationInput.value && lastFuel?.station_name) {
-      stationInput.value = lastFuel.station_name;
+    if (stationInput) {
+      if (prefill.stationName) {
+        stationInput.value = prefill.stationName;
+      } else if (!stationInput.value && lastFuel?.station_name) {
+        stationInput.value = lastFuel.station_name;
+      }
     }
 
     updateFuelLitersPreview();
@@ -336,7 +318,7 @@ export function registerDashboardModals({
   qs("#btn-open-vehicle-modal")?.addEventListener("click", openAddVehicleModal);
   qs("#btn-empty-add-vehicle")?.addEventListener("click", openAddVehicleModal);
   qs("#btn-open-edit-vehicle-modal")?.addEventListener("click", openEditVehicleModal);
-  qs("#btn-open-fuel-modal")?.addEventListener("click", openFuelModal);
+  qs("#btn-open-fuel-modal")?.addEventListener("click", () => openFuelModal());
   qs("#btn-open-maint-modal")?.addEventListener("click", () => openMaintModalWithRule());
 
   // Form submissions
@@ -346,7 +328,7 @@ export function registerDashboardModals({
       modalId: "modal-add-vehicle",
       buttonSelector: "#btn-submit-vehicle",
       fallbackError: "Gagal menambahkan kendaraan.",
-      ensureAdminOrToast,
+      guard: ensureAdminOrToast,
       onSubmit: async (formData, form) => {
         const vehicleType =
           String(formData.get("vehicle_type") || "matic") === "bebek" ? "bebek" : "matic";
@@ -375,7 +357,7 @@ export function registerDashboardModals({
       modalId: "modal-edit-vehicle",
       buttonSelector: "#btn-submit-edit-vehicle",
       fallbackError: "Gagal memperbarui kendaraan.",
-      ensureAdminOrToast,
+      guard: ensureAdminOrToast,
       onSubmit: async (formData) => {
         const vehicle = getActiveVehicle();
         if (!vehicle) return;
@@ -447,11 +429,12 @@ export function registerDashboardModals({
       modalId: "modal-add-fuel",
       buttonSelector: "#btn-submit-fuel",
       fallbackError: "Gagal menyimpan catatan BBM.",
-      ensureAdminOrToast,
+      guard: ensureAdminOrToast,
       onSubmit: async (formData, form) => {
+        const loggedAt = String(formData.get("logged_at") || "");
         await createFuelLog({
           vehicle_id: state.activeVehicleId,
-          logged_at: String(formData.get("logged_at") || ""),
+          logged_at: loggedAt,
           odometer_km: parseNumericInput(formData.get("odometer_km"), 0),
           total_cost: parseNumericInput(formData.get("total_cost"), 0),
           price_per_liter: parseNumericInput(formData.get("price_per_liter"), 0),
@@ -463,7 +446,7 @@ export function registerDashboardModals({
 
         form.reset();
         closeModal("modal-add-fuel");
-        await onDataChanged();
+        await onDataChanged({ loggedAt });
         showToast("Catatan pengisian BBM berhasil disimpan.", "success");
       }
     })
@@ -475,13 +458,14 @@ export function registerDashboardModals({
       modalId: "modal-add-maint",
       buttonSelector: "#btn-submit-maint",
       fallbackError: "Gagal menyimpan catatan servis.",
-      ensureAdminOrToast,
+      guard: ensureAdminOrToast,
       onSubmit: async (formData, form) => {
         const nextDueKm = parseNumericInput(formData.get("next_due_km"), 0);
+        const loggedAt = String(formData.get("logged_at") || "");
 
         await createMaintenanceLog({
           vehicle_id: state.activeVehicleId,
-          logged_at: String(formData.get("logged_at") || ""),
+          logged_at: loggedAt,
           odometer_km: parseNumericInput(formData.get("odometer_km"), 0),
           category: String(formData.get("category") || "other"),
           title: String(formData.get("title") || ""),
@@ -493,7 +477,7 @@ export function registerDashboardModals({
 
         form.reset();
         closeModal("modal-add-maint");
-        await onDataChanged();
+        await onDataChanged({ loggedAt });
         showToast("Catatan servis berhasil disimpan.", "success");
       }
     })
@@ -505,7 +489,7 @@ export function registerDashboardModals({
       modalId: "modal-pay-tax",
       buttonSelector: "#btn-submit-pay-tax",
       fallbackError: "Gagal menyimpan pembayaran pajak.",
-      ensureAdminOrToast,
+      guard: ensureAdminOrToast,
       onSubmit: async (formData) => {
         const vehicle = getActiveVehicle();
         if (!vehicle) return;
@@ -566,5 +550,5 @@ export function registerDashboardModals({
     })
   );
 
-  return { openMaintModalWithRule, openPayTaxModal };
+  return { openFuelModal, openMaintModalWithRule, openPayTaxModal };
 }

@@ -91,6 +91,47 @@ export function setModalError(modalId, message) {
   }
 }
 
+/**
+ * Wraps modal form submissions with an optional guard, error clearing, loading state,
+ * and unified error/toast handling.
+ *
+ * @param {{
+ *   modalId: string,
+ *   buttonSelector: string,
+ *   fallbackError: string,
+ *   guard?: () => boolean,
+ *   onSubmit: (formData: FormData, form: HTMLFormElement) => Promise<void>
+ * }} config
+ * @returns {(event: SubmitEvent) => Promise<void>}
+ */
+export function createModalSubmitHandler({
+  modalId,
+  buttonSelector,
+  fallbackError,
+  guard,
+  onSubmit
+}) {
+  return async (/** @type {SubmitEvent} */ event) => {
+    event.preventDefault();
+    if (guard && !guard()) return;
+
+    setModalError(modalId, "");
+    const form = /** @type {HTMLFormElement} */ (event.target);
+    const submitBtn = /** @type {HTMLButtonElement | null} */ (qs(buttonSelector));
+    setButtonLoading(submitBtn, true);
+
+    try {
+      await onSubmit(new FormData(form), form);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : fallbackError;
+      setModalError(modalId, msg);
+      showToast(msg, "error");
+    } finally {
+      setButtonLoading(submitBtn, false);
+    }
+  };
+}
+
 export function bindModalDismissHandlers() {
   document.querySelectorAll("[data-close-modal]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -234,4 +275,24 @@ export function populateVehicleSelect(selectEl, vehicles, activeVehicleId) {
       return `<option value="${escapeHtml(v.id)}" ${selected}>${escapeHtml(label)}</option>`;
     })
     .join("");
+}
+
+/**
+ * Triggers a browser download of in-memory text content.
+ *
+ * @param {string} filename
+ * @param {string} content
+ * @param {string} [mimeType="text/plain;charset=utf-8;"]
+ */
+export function triggerTextFileDownload(filename, content, mimeType = "text/plain;charset=utf-8;") {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }

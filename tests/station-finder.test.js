@@ -8,6 +8,7 @@ import {
   parseOverpassStations,
   summarizeFallbackStations
 } from "../js/utils/station-finder.js";
+import { findNearbyStations } from "../js/services/nearby-station-service.js";
 
 test("calculateDistanceMeters and formatDistanceID format m and km accurately", () => {
   const dist = calculateDistanceMeters(-6.346, 106.784, -6.35, 106.784);
@@ -15,6 +16,8 @@ test("calculateDistanceMeters and formatDistanceID format m and km accurately", 
   assert.equal(formatDistanceID(450), "450 m");
   assert.equal(formatDistanceID(1420), "1,4 km");
   assert.equal(formatDistanceID(null), "");
+  assert.equal(formatDistanceID(""), "");
+  assert.equal(formatDistanceID(undefined), "");
 });
 
 test("detectStationBrand identifies Indonesian fuel station operators", () => {
@@ -102,10 +105,6 @@ test("summarizeFallbackStations ranks visited stations from local fuel logs", ()
   assert.match(buildGoogleMapsDirectionsUrl({ name: "SPBU Jagakarsa" }), /google\.com\/maps\/search/);
 });
 
-// Tambahkan import di bagian atas tests/station-finder.test.js:
-import { findNearbyStations } from "../js/services/nearby-station-service.js";
-
-// Tambahkan test ini di bagian bawah tests/station-finder.test.js:
 test("findNearbyStations falls back cleanly to local fuelLogs when geolocation is unavailable", async () => {
   const result = await findNearbyStations({
     fuelLogs: [

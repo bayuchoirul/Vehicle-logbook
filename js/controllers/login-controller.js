@@ -152,6 +152,16 @@ function setAuthMode(mode) {
   }
 }
 
+/**
+ * @param {string} selector
+ * @param {boolean} [trim=false]
+ * @returns {string}
+ */
+function getInputValue(selector, trim = false) {
+  const value = String(/** @type {HTMLInputElement | null} */ (qs(selector))?.value || "");
+  return trim ? value.trim() : value;
+}
+
 function bindEvents() {
   qs("#tab-signin")?.addEventListener("click", () => setAuthMode("signin"));
   qs("#tab-signup")?.addEventListener("click", () => setAuthMode("signup"));
@@ -176,12 +186,8 @@ function bindEvents() {
     event.preventDefault();
     showBanner("");
 
-    const email = String(
-      /** @type {HTMLInputElement | null} */ (qs("#auth-email"))?.value || ""
-    ).trim();
-    const password = String(
-      /** @type {HTMLInputElement | null} */ (qs("#auth-password"))?.value || ""
-    );
+    const email = getInputValue("#auth-email", true);
+    const password = getInputValue("#auth-password");
     const submitBtn = /** @type {HTMLButtonElement | null} */ (qs("#btn-auth-submit"));
 
     setButtonLoading(submitBtn, true);
@@ -196,11 +202,11 @@ function bindEvents() {
         if (res?.session) {
           window.location.replace("./index.html");
         } else {
+          setAuthMode("signin");
           showBanner(
             "Pendaftaran berhasil! Silakan cek kotak masuk email Anda untuk konfirmasi akun sebelum masuk.",
             "success"
           );
-          setAuthMode("signin");
         }
       }
     } catch (err) {
@@ -214,9 +220,7 @@ function bindEvents() {
     event.preventDefault();
     showBanner("");
 
-    const email = String(
-      /** @type {HTMLInputElement | null} */ (qs("#reset-email"))?.value || ""
-    ).trim();
+    const email = getInputValue("#reset-email", true);
     const submitBtn = /** @type {HTMLButtonElement | null} */ (qs("#btn-reset-submit"));
 
     setButtonLoading(submitBtn, true);
@@ -238,12 +242,8 @@ function bindEvents() {
     event.preventDefault();
     showBanner("");
 
-    const newPw = String(
-      /** @type {HTMLInputElement | null} */ (qs("#new-password"))?.value || ""
-    );
-    const confirmPw = String(
-      /** @type {HTMLInputElement | null} */ (qs("#confirm-new-password"))?.value || ""
-    );
+    const newPw = getInputValue("#new-password");
+    const confirmPw = getInputValue("#confirm-new-password");
     const submitBtn = /** @type {HTMLButtonElement | null} */ (
       qs("#btn-update-password-submit")
     );

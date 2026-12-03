@@ -59,12 +59,40 @@ async function fetchFromNominatim(lat, lon, radiusMeters) {
 }
 
 /**
+ * @param {number} lat
+ * @param {number} lon
+ * @param {number} radius
+ * @returns {string}
+ */
+function buildOverpassFuelQuery(lat, lon, radius) {
+  return `[out:json][timeout:6];(node["amenity"="fuel"](around:${radius},${lat},${lon});way["amenity"="fuel"](around:${radius},${lat},${lon}););out center 20;`;
+}
+
+/**
  * @param {any} req
  * @param {any} res
  */
 export default async function handler(req, res) {
-  const lat = Number(req?.query?.lat);
-  const lon = Number(req?.query?.lon);
+  if (req?.method && req.method !== "GET") {
+    res.setHeader?.("Allow", "GET");
+    res.status(405).json({ error: "Metode tidak diizinkan." });
+    return;
+  }
+
+  const rawLat = req?.query?.lat;
+  const rawLon = req?.query?.lon;
+  if (
+    rawLat == null ||
+    rawLon == null ||
+    String(rawLat).trim() === "" ||
+    String(rawLon).trim() === ""
+  ) {
+    res.status(400).json({ error: "Koordinat lat/lon tidak valid." });
+    return;
+  }
+
+  const lat = Number(rawLat);
+  const lon = Number(rawLon);
   const rawRadius = Number(req?.query?.radius ?? 3000);
   const radius = Number.isFinite(rawRadius)
     ? Math.min(10000, Math.max(500, Math.round(rawRadius)))
@@ -75,7 +103,7 @@ export default async function handler(req, res) {
     return;
   }
 
-  const query = `[out:json][timeout:6];(node["amenity"="fuel"](around:${radius},${lat},${lon});way["amenity"="fuel"](around:${radius},${lat},${lon}););out center 20;`;
+  const query = buildOverpassFuelQuery(lat, lon, radius);
 
   for (const mirror of OVERPASS_MIRRORS) {
     try {

@@ -1,19 +1,6 @@
 /**
- * @typedef {{ lat: number, lon: number }} GeoCoords
- *
- * @typedef {{
- *   id: string,
- *   name: string,
- *   brand: string,
- *   lat: number | null,
- *   lon: number | null,
- *   distanceMeters: number | null,
- *   distanceLabel: string,
- *   mapsUrl: string,
- *   source: "live" | "fallback",
- *   visitCount?: number,
- *   lastFuelProduct?: string | null
- * }} NearbyStation
+ * @typedef {import("../types.js").GeoCoords} GeoCoords
+ * @typedef {import("../types.js").NearbyStation} NearbyStation
  */
 
 const BRAND_RULES = [
@@ -47,10 +34,12 @@ export function calculateDistanceMeters(lat1, lon1, lat2, lon2) {
 /**
  * Formats meter distance into compact Indonesian m / km label.
  *
- * @param {number | null | undefined} meters
+ * @param {number | string | null | undefined} meters
  * @returns {string}
  */
 export function formatDistanceID(meters) {
+  if (meters === null || meters === undefined || meters === "") return "";
+
   const num = Number(meters);
   if (!Number.isFinite(num) || num < 0) return "";
   if (num < 1000) return `${Math.round(num)} m`;

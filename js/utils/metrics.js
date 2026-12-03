@@ -1,3 +1,15 @@
+import {
+  MONTHS_SHORT_ID,
+  addYearsToIsoDate,
+  diffCalendarDaysIso,
+  extractIsoDate,
+  formatDateID,
+  formatMonthYearID,
+  getLocalTodayIso
+} from "./date.js";
+
+export { formatDateID, formatMonthYearID };
+
 export const DEFAULT_SERVICE_INTERVALS_KM = {
   oil_change: 2500,
   cvt_belt: 24000,
@@ -17,78 +29,6 @@ export const MAINTENANCE_CATEGORIES = {
   tune_up: "Tune Up / Filter Udara / Busi",
   other: "Lainnya / Pajak / STNK"
 };
-
-const MONTHS_SHORT_ID = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "Mei",
-  "Jun",
-  "Jul",
-  "Agu",
-  "Sep",
-  "Okt",
-  "Nov",
-  "Des"
-];
-
-const MONTHS_FULL_ID = [
-  "Januari",
-  "Februari",
-  "Maret",
-  "April",
-  "Mei",
-  "Juni",
-  "Juli",
-  "Agustus",
-  "September",
-  "Oktober",
-  "November",
-  "Desember"
-];
-
-function getLocalTodayIso() {
-  const now = new Date();
-  const offsetMs = now.getTimezoneOffset() * 60000;
-  return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
-}
-
-/**
- * @param {string} fromIso
- * @param {string} toIso
- * @returns {number}
- */
-function diffCalendarDaysIso(fromIso, toIso) {
-  const m1 = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(fromIso || ""));
-  const m2 = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(toIso || ""));
-  if (!m1 || !m2) return 0;
-
-  const utc1 = Date.UTC(Number(m1[1]), Number(m1[2]) - 1, Number(m1[3]));
-  const utc2 = Date.UTC(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3]));
-  return Math.round((utc2 - utc1) / 86400000);
-}
-
-/**
- * @param {string} isoDate
- * @param {number} years
- * @returns {string}
- */
-function addYearsToIsoDate(isoDate, years) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(isoDate || ""));
-  if (!match) return getLocalTodayIso();
-
-  const targetYear = Number(match[1]) + Math.round(years);
-  const monthIndex = Number(match[2]) - 1;
-  const day = Number(match[3]);
-  const maxDay = new Date(Date.UTC(targetYear, monthIndex + 1, 0)).getUTCDate();
-  const clampedDay = Math.min(day, maxDay);
-
-  return `${targetYear}-${String(monthIndex + 1).padStart(2, "0")}-${String(clampedDay).padStart(
-    2,
-    "0"
-  )}`;
-}
 
 /**
  * @param {number} amount
@@ -125,44 +65,23 @@ export function formatLiters(liters) {
 }
 
 /**
- * @param {string | null | undefined} isoDate
- * @returns {string}
- */
-export function formatDateID(isoDate) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(isoDate || ""));
-  if (!match) return String(isoDate || "—");
-  const year = match[1];
-  const monthIdx = Number(match[2]) - 1;
-  const day = match[3];
-  const monthLabel = MONTHS_SHORT_ID[monthIdx] || match[2];
-  return `${day} ${monthLabel} ${year}`;
-}
-
-/**
- * @param {string} monthKey
- * @returns {string}
- */
-export function formatMonthYearID(monthKey) {
-  const match = /^(\d{4})-(\d{2})/.exec(String(monthKey || ""));
-  if (!match) return String(monthKey || "—");
-  const monthIdx = Number(match[2]) - 1;
-  return `${MONTHS_FULL_ID[monthIdx] || match[2]} ${match[1]}`;
-}
-
-/**
  * Parses numeric form input supporting both dot and comma decimal separators.
  *
  * @param {unknown} value
+ * @param {number} [fallback=NaN]
  * @returns {number}
  */
-export function parseNumericInput(value) {
+export function parseNumericInput(value, fallback = NaN) {
   if (typeof value === "number") {
-    return Number.isFinite(value) ? value : NaN;
+    return Number.isFinite(value) ? value : fallback;
   }
-  const raw = String(value ?? "").trim();
-  if (!raw) return NaN;
+  if (value === null || value === undefined) return fallback;
+
+  const raw = String(value).trim();
+  if (!raw) return fallback;
+
   const parsed = Number(raw.replace(/\s+/g, "").replace(",", "."));
-  return Number.isFinite(parsed) ? parsed : NaN;
+  return Number.isFinite(parsed) ? parsed : fallback;
 }
 
 /**
@@ -187,13 +106,11 @@ export function calculateLitersFromCost(totalCost, pricePerLiter) {
  */
 export function calculateNextTaxDueDate(currentDueDate, kind = "tax", referenceDateIso) {
   const stepYears = kind === "plate" ? 5 : 1;
-  const refIso = /^\d{4}-\d{2}-\d{2}/.test(String(referenceDateIso || ""))
-    ? String(referenceDateIso).slice(0, 10)
-    : getLocalTodayIso();
+  const refIso = extractIsoDate(referenceDateIso) || getLocalTodayIso();
 
-  const hasValidCurrent = /^\d{4}-\d{2}-\d{2}/.test(String(currentDueDate || ""));
-  let nextDue = hasValidCurrent
-    ? addYearsToIsoDate(String(currentDueDate).slice(0, 10), stepYears)
+  const validCurrent = extractIsoDate(currentDueDate);
+  let nextDue = validCurrent
+    ? addYearsToIsoDate(validCurrent, stepYears)
     : addYearsToIsoDate(refIso, stepYears);
 
   let guard = 0;
@@ -209,22 +126,13 @@ export function calculateNextTaxDueDate(currentDueDate, kind = "tax", referenceD
  * @param {import("../types.js").Vehicle | null} vehicle
  * @param {string} [todayIso]
  * @param {import("../types.js").MaintenanceLog[]} [maintenanceLogs]
+ * @returns {import("../types.js").TaxReminderItem[]}
  */
 export function summarizeTaxReminders(vehicle, todayIso = getLocalTodayIso(), maintenanceLogs = []) {
   if (!vehicle) return [];
   const refToday = String(todayIso || getLocalTodayIso()).slice(0, 10);
 
-  /** @type {Array<{
-   *   kind: "tax" | "plate",
-   *   label: string,
-   *   dueDate: string,
-   *   daysRemaining: number,
-   *   overdue: boolean,
-   *   urgent: boolean,
-   *   paid: boolean,
-   *   canPay: boolean,
-   *   needsProfileSync: boolean
-   * }>} */
+  /** @type {import("../types.js").TaxReminderItem[]} */
   const items = [];
 
   const configs = [
@@ -243,8 +151,8 @@ export function summarizeTaxReminders(vehicle, todayIso = getLocalTodayIso(), ma
   ];
 
   for (const cfg of configs) {
-    const rawDueStr = String(cfg.rawDue || "").slice(0, 10);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(rawDueStr)) continue;
+    const rawDueStr = extractIsoDate(cfg.rawDue);
+    if (!rawDueStr) continue;
 
     let effectiveDue = rawDueStr;
     let needsProfileSync = false;
@@ -260,8 +168,8 @@ export function summarizeTaxReminders(vehicle, todayIso = getLocalTodayIso(), ma
       .sort((a, b) => String(b.logged_at || "").localeCompare(String(a.logged_at || "")));
 
     if (matchingPayments.length > 0) {
-      const latestPaidDate = String(matchingPayments[0].logged_at || "").slice(0, 10);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(latestPaidDate)) {
+      const latestPaidDate = extractIsoDate(matchingPayments[0].logged_at);
+      if (latestPaidDate) {
         const daysBeforeDue = diffCalendarDaysIso(latestPaidDate, effectiveDue);
         if (daysBeforeDue <= 90 && latestPaidDate >= addYearsToIsoDate(effectiveDue, -1)) {
           effectiveDue = calculateNextTaxDueDate(effectiveDue, cfg.kind, latestPaidDate);
@@ -296,6 +204,7 @@ export function summarizeTaxReminders(vehicle, todayIso = getLocalTodayIso(), ma
  * @param {import("../types.js").MaintenanceLog[]} maintenanceLogs
  * @param {number} currentOdometer
  * @param {number} [warnThresholdKm=500]
+ * @returns {import("../types.js").ServiceReminderItem[]}
  */
 export function summarizeServiceReminders(
   maintenanceLogs = [],
@@ -317,7 +226,7 @@ export function summarizeServiceReminders(
     latestByKey.set(key, log);
   }
 
-  /** @type {Array<{ title: string, category: string, nextDueKm: number, remainingKm: number, overdue: boolean }>} */
+  /** @type {import("../types.js").ServiceReminderItem[]} */
   const reminders = [];
 
   for (const log of latestByKey.values()) {
@@ -345,6 +254,7 @@ export function summarizeServiceReminders(
  * @param {import("../types.js").MaintenanceLog[]} maintenanceLogs
  * @param {number} [monthsCount=6]
  * @param {string} [todayIso]
+ * @returns {import("../types.js").MonthlySpendBucket[]}
  */
 export function summarizeMonthlySpend(
   fuelLogs = [],
@@ -352,13 +262,13 @@ export function summarizeMonthlySpend(
   monthsCount = 6,
   todayIso = getLocalTodayIso()
 ) {
-  const refMatch = /^(\d{4})-(\d{2})/.exec(String(todayIso || getLocalTodayIso()));
-  const baseYear = refMatch ? Number(refMatch[1]) : new Date().getFullYear();
-  const baseMonthIndex = refMatch ? Number(refMatch[2]) - 1 : new Date().getMonth();
+  const refIso = extractIsoDate(todayIso) || getLocalTodayIso();
+  const baseYear = Number(refIso.slice(0, 4));
+  const baseMonthIndex = Number(refIso.slice(5, 7)) - 1;
 
-  /** @type {Array<{ key: string, label: string, fuel: number, maintenance: number, total: number }>} */
+  /** @type {import("../types.js").MonthlySpendBucket[]} */
   const buckets = [];
-  /** @type {Map<string, { key: string, label: string, fuel: number, maintenance: number, total: number }>} */
+  /** @type {Map<string, import("../types.js").MonthlySpendBucket>} */
   const bucketMap = new Map();
 
   for (let i = monthsCount - 1; i >= 0; i -= 1) {
@@ -397,9 +307,10 @@ export function summarizeMonthlySpend(
 
 /**
  * @param {import("../types.js").FuelLog[]} fuelLogs
+ * @returns {import("../types.js").FuelBrandSummary[]}
  */
 export function summarizeFuelBrandBreakdown(fuelLogs = []) {
-  /** @type {Map<string, { brand: string, fillCount: number, totalLiters: number, totalCost: number, avgPricePerLiter: number }>} */
+  /** @type {Map<string, import("../types.js").FuelBrandSummary>} */
   const byBrand = new Map();
 
   for (const log of fuelLogs) {
@@ -424,6 +335,33 @@ export function summarizeFuelBrandBreakdown(fuelLogs = []) {
 
   rows.sort((a, b) => b.totalCost - a.totalCost);
   return rows;
+}
+
+/**
+ * Resolves the default report month (YYYY-MM), preferring the current month when it has activity.
+ *
+ * @param {import("../types.js").FuelLog[]} [fuelLogs]
+ * @param {import("../types.js").MaintenanceLog[]} [maintenanceLogs]
+ * @param {string} [todayIso]
+ * @returns {string}
+ */
+export function resolveDefaultReportMonth(
+  fuelLogs = [],
+  maintenanceLogs = [],
+  todayIso = getLocalTodayIso()
+) {
+  const currentMonth = (extractIsoDate(todayIso) || getLocalTodayIso()).slice(0, 7);
+  const allMonths = [
+    ...fuelLogs.map((f) => String(f.logged_at || "").slice(0, 7)),
+    ...maintenanceLogs.map((m) => String(m.logged_at || "").slice(0, 7))
+  ]
+    .filter((m) => /^\d{4}-\d{2}$/.test(m))
+    .sort((a, b) => b.localeCompare(a));
+
+  if (allMonths.includes(currentMonth) || !allMonths.length) {
+    return currentMonth;
+  }
+  return allMonths[0];
 }
 
 /**
@@ -592,6 +530,42 @@ export function formatMonthlyReportText(vehicle, report) {
 }
 
 /**
+ * Formats a 1-month fuel & maintenance report into a UTF-8 BOM CSV string.
+ *
+ * @param {import("../types.js").MonthlyReportSummary} report
+ * @returns {string}
+ */
+export function buildMonthlyReportCsv(report) {
+  const escCsv = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+
+  const rows = [
+    ["Tanggal", "Jenis", "Odometer (km)", "Deskripsi / Produk", "Volume (L)", "Lokasi / Bengkel", "Biaya (Rp)"],
+    ...report.fuel.logs.map((f) => [
+      f.logged_at,
+      "BBM",
+      f.odometer_km,
+      f.fuel_brand || "BBM",
+      Number(f.liters || 0).toFixed(2),
+      f.station_name || "",
+      Math.round(Number(f.total_cost) || 0)
+    ]),
+    ...report.maintenance.logs.map((m) => [
+      m.logged_at,
+      "Servis",
+      m.odometer_km,
+      m.title,
+      "",
+      m.workshop_name || "",
+      Math.round(Number(m.total_cost) || 0)
+    ]),
+    [],
+    ["Ringkasan Bulan", report.monthLabel, `Jarak: ${report.distanceKm} km`, `BBM: ${report.fuel.totalCost}`, `Servis: ${report.maintenance.totalCost}`, "Total", Math.round(report.totalCost)]
+  ];
+
+  return "\uFEFF" + rows.map((r) => r.map(escCsv).join(",")).join("\r\n");
+}
+
+/**
  * Computes odometer progress, fuel efficiency (km/L), operational cost breakdown (Rp/km),
  * and usage rhythm metrics deterministically.
  *
@@ -608,9 +582,7 @@ export function summarizeVehicleTelemetry(
   todayIso = getLocalTodayIso()
 ) {
   const initialOdo = Math.max(0, Number(vehicle?.initial_odometer_km) || 0);
-  const refToday = /^\d{4}-\d{2}-\d{2}/.test(String(todayIso || ""))
-    ? String(todayIso).slice(0, 10)
-    : getLocalTodayIso();
+  const refToday = extractIsoDate(todayIso) || getLocalTodayIso();
 
   /** @type {number[]} */
   const allOdos = [];
@@ -624,8 +596,8 @@ export function summarizeVehicleTelemetry(
     const odo = Number(f.odometer_km);
     if (Number.isFinite(odo) && odo >= 0) allOdos.push(odo);
 
-    const d = String(f.logged_at || "").slice(0, 10);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) allDates.push(d);
+    const d = extractIsoDate(f.logged_at);
+    if (d) allDates.push(d);
 
     totalFuelCost += Number(f.total_cost) || 0;
     totalFuelLiters += Number(f.liters) || 0;
@@ -637,8 +609,8 @@ export function summarizeVehicleTelemetry(
     const odo = Number(m.odometer_km);
     if (Number.isFinite(odo) && odo >= 0) allOdos.push(odo);
 
-    const d = String(m.logged_at || "").slice(0, 10);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) allDates.push(d);
+    const d = extractIsoDate(m.logged_at);
+    if (d) allDates.push(d);
 
     totalMaintenanceCost += Number(m.total_cost) || 0;
   }

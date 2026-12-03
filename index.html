@@ -176,10 +176,71 @@
           <div id="operational-cost-breakdown" class="mt-4 space-y-4"></div>
         </div>
 
+        <div id="nearby-stations-card" class="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">SPBU Terdekat dari Lokasi Anda</h2>
+              <p id="nearby-stations-subtitle" class="text-xs text-slate-500">Deteksi SPBU dalam radius 3 km via GPS atau pilih dari riwayat</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <a
+                id="link-nearby-gmaps"
+                href="https://www.google.com/maps/search/?api=1&query=SPBU%20terdekat"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+              >
+                Buka Google Maps
+              </a>
+              <button
+                id="btn-find-nearby-stations"
+                type="button"
+                class="rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 transition"
+              >
+                Cari SPBU Terdekat
+              </button>
+            </div>
+          </div>
+          <div id="nearby-stations-body" class="mt-4 space-y-2.5"></div>
+        </div>
+
         <div class="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
           <h2 class="text-sm font-bold text-slate-900">Distribusi Jenis BBM</h2>
           <div id="fuel-brand-breakdown" class="mt-3 space-y-2.5"></div>
         </div>
+      </section>
+
+      <!-- Monthly Fuel & Maintenance Report -->
+      <section id="monthly-report-card" class="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Laporan BBM &amp; Servis (1 Bulan)</h2>
+            <p class="text-xs text-slate-500">Ringkasan pemakaian bensin, perawatan, dan jarak tempuh per bulan</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input
+              id="report-month-picker"
+              type="month"
+              aria-label="Pilih bulan laporan"
+              class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-sky-500 focus:bg-white focus:outline-none"
+            />
+            <button
+              id="btn-copy-monthly-report"
+              type="button"
+              class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+            >
+              Salin Laporan
+            </button>
+            <button
+              id="btn-export-monthly-csv"
+              type="button"
+              class="rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 transition"
+            >
+              Unduh CSV
+            </button>
+          </div>
+        </div>
+        <div id="monthly-report-body" class="mt-4 space-y-4"></div>
       </section>
 
       <!-- Recent Activity -->

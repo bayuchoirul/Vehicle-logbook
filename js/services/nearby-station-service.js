@@ -54,15 +54,17 @@ export function getCurrentBrowserPosition(options = {}) {
  * Queries same-origin /api/nearby-stations first (CORS-free on Vercel),
  * falling back to direct Overpass GET for plain static local servers.
  *
- * @param {{ lat: number, lon: number }} coords
+ * @param {import("../types.js").GeoCoords} coords
  * @param {number} [radiusMeters=3000]
  * @param {number} [timeoutMs=7000]
- * @returns {Promise<import("../utils/station-finder.js").NearbyStation[]>}
+ * @param {number} [limit=5]
+ * @returns {Promise<import("../types.js").NearbyStation[]>}
  */
 export async function fetchNearbyStationsFromOverpass(
   coords,
   radiusMeters = 3000,
-  timeoutMs = 7000
+  timeoutMs = 7000,
+  limit = 5
 ) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -82,7 +84,7 @@ export async function fetchNearbyStationsFromOverpass(
 
     if (apiRes.ok) {
       const json = await apiRes.json();
-      return parseOverpassStations(json, coords, 5);
+      return parseOverpassStations(json, coords, limit);
     }
 
     // Fallback untuk preview lokal tanpa Vercel serverless (/api mengembalikan 404/405)
@@ -100,7 +102,7 @@ export async function fetchNearbyStationsFromOverpass(
         throw new Error(`Server peta merespons status ${directRes.status}.`);
       }
       const directJson = await directRes.json();
-      return parseOverpassStations(directJson, coords, 5);
+      return parseOverpassStations(directJson, coords, limit);
     }
 
     throw new Error(`Server pencarian SPBU merespons status ${apiRes.status}.`);
@@ -124,8 +126,8 @@ export async function fetchNearbyStationsFromOverpass(
  * }} [params]
  * @returns {Promise<{
  *   source: "live" | "fallback",
- *   stations: import("../utils/station-finder.js").NearbyStation[],
- *   coords: { lat: number, lon: number } | null,
+ *   stations: import("../types.js").NearbyStation[],
+ *   coords: import("../types.js").GeoCoords | null,
  *   warningMessage: string
  * }>}
  */
@@ -138,7 +140,7 @@ export async function findNearbyStations({
 
   try {
     const coords = await getCurrentBrowserPosition();
-    const liveStations = await fetchNearbyStationsFromOverpass(coords, radiusMeters, 7000);
+    const liveStations = await fetchNearbyStationsFromOverpass(coords, radiusMeters, 7000, limit);
 
     if (liveStations.length > 0) {
       return {
