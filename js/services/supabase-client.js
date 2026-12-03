@@ -38,48 +38,48 @@ export async function getSupabaseClient() {
   if (holder.promise) return holder.promise;
 
   holder.promise = (async () => {
-    let importedCfg = {};
-    try {
-      const mod = await import("../config.js");
-      importedCfg = /** @type {Record<string, any>} */ (
+  let importedCfg = {};
+  try {
+    const mod = await import("../config.js");
+    importedCfg = /** @type {Record<string, any>} */ (
         mod?.SUPABASE_CONFIG || mod || {}
-      );
-    } catch {
-      // Ignore when config.js has not been generated yet
-    }
+    );
+  } catch {
+    // Ignore when config.js has not been generated yet
+  }
 
-    const globalCfg =
-      (typeof window !== "undefined" && /** @type {any} */ (window).__APP_CONFIG__) ||
+  const globalCfg =
+    (typeof window !== "undefined" && /** @type {any} */ (window).__APP_CONFIG__) ||
       root.__APP_CONFIG__ ||
-      {};
+    {};
 
-    const sources = [importedCfg, globalCfg];
-    const supabaseUrl = pickConfigValue(sources, [
-      "url",
-      "SUPABASE_URL",
-      "supabaseUrl",
-      "VITE_SUPABASE_URL"
-    ]);
-    const supabaseAnonKey = pickConfigValue(sources, [
-      "anonKey",
-      "SUPABASE_ANON_KEY",
-      "supabaseAnonKey",
-      "VITE_SUPABASE_ANON_KEY"
-    ]);
+  const sources = [importedCfg, globalCfg];
+  const supabaseUrl = pickConfigValue(sources, [
+    "url",
+    "SUPABASE_URL",
+    "supabaseUrl",
+    "VITE_SUPABASE_URL"
+  ]);
+  const supabaseAnonKey = pickConfigValue(sources, [
+    "anonKey",
+    "SUPABASE_ANON_KEY",
+    "supabaseAnonKey",
+    "VITE_SUPABASE_ANON_KEY"
+  ]);
 
-    if (!supabaseUrl || !supabaseAnonKey) {
-      throw new Error(
-        "Konfigurasi Supabase belum tersedia. Pastikan SUPABASE_URL dan SUPABASE_ANON_KEY sudah diisi di Environment Variables Vercel / file .env."
-      );
-    }
+  if (!supabaseUrl || !supabaseAnonKey) {
+    throw new Error(
+      "Konfigurasi Supabase belum tersedia. Pastikan SUPABASE_URL dan SUPABASE_ANON_KEY sudah diisi di Environment Variables Vercel / file .env."
+    );
+  }
 
     holder.client = createClient(supabaseUrl, supabaseAnonKey, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: true
-      }
-    });
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true
+    }
+  });
 
     return holder.client;
   })().catch((err) => {
