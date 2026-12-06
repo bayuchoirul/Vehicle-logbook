@@ -1,6 +1,7 @@
 import { findNearbyStations } from "../../services/nearby-station-service.js";
 import { escapeHtml, qs, showToast } from "../../utils/dom.js";
 import { summarizeFallbackStations } from "../../utils/station-finder.js";
+import { statusTone } from "../../utils/ui-tokens.js";
 
 const DEFAULT_GMAPS_URL = "https://www.google.com/maps/search/?api=1&query=SPBU%20terdekat";
 
@@ -9,7 +10,7 @@ const STATION_BRAND_BADGE = {
   Shell: "bg-amber-100 text-amber-800",
   BP: "bg-emerald-100 text-emerald-800",
   Vivo: "bg-sky-100 text-sky-800",
-  Lainnya: "bg-slate-200/80 text-slate-700"
+  Lainnya: statusTone("neutral").badge
 };
 
 /**
@@ -85,7 +86,7 @@ export function createNearbyStationsController({ getFuelLogs, isAdmin, onQuickFi
         const distBadgeCls =
           station.source === "live"
             ? "bg-emerald-100 text-emerald-800"
-            : "bg-slate-200/80 text-slate-700";
+            : statusTone("neutral").badge;
 
         const metaSub =
           station.source === "live"

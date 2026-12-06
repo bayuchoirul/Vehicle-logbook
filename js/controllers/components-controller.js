@@ -18,6 +18,8 @@ import {
   renderUserRoleBadge,
   resolveInitialVehicleId,
   saveActiveVehicleId,
+  setHtml,
+  setText,
   showToast
 } from "../utils/dom.js";
 import { formatNumber, summarizeVehicleTelemetry } from "../utils/metrics.js";
@@ -106,24 +108,6 @@ function buildViewModel() {
     currentOdometer: telemetry.currentOdometer,
     typeLabel: resolveRuleTypeLabel(vehicle, "AUTO")
   };
-}
-
-/**
- * @param {string} selector
- * @param {string} value
- */
-function setText(selector, value) {
-  const el = qs(selector);
-  if (el) el.textContent = value;
-}
-
-/**
- * @param {string} selector
- * @param {string} html
- */
-function setHtml(selector, html) {
-  const el = qs(selector);
-  if (el) el.innerHTML = html;
 }
 
 /**

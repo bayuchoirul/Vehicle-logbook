@@ -4,6 +4,7 @@ import {
   extractIsoDate,
   getLocalTodayIso
 } from "./date.js";
+import { statusTone } from "./ui-tokens.js";
 
 export const BADGE_LABELS_ID = {
   ENGINE: "Mesin (Engine)",
@@ -23,8 +24,8 @@ export const BADGE_LABELS_ID = {
 
 export const VEHICLE_TYPE_BADGE = {
   matic: { label: "MATIC", cls: "bg-sky-100 text-sky-800" },
-  bebek: { label: "BEBEK", cls: "bg-amber-100 text-amber-800" },
-  all: { label: "UMUM", cls: "bg-slate-200/80 text-slate-700" }
+  bebek: { label: "BEBEK", cls: statusTone("warning").badge },
+  all: { label: "UMUM", cls: statusTone("neutral").badge }
 };
 
 const MATIC_KEYWORDS = [

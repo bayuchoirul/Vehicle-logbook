@@ -19,6 +19,24 @@ export function setInputValue(selector, value) {
 }
 
 /**
+ * @param {string} selector
+ * @param {string} value
+ */
+export function setText(selector, value) {
+  const el = qs(selector);
+  if (el) el.textContent = String(value);
+}
+
+/**
+ * @param {string} selector
+ * @param {string} html
+ */
+export function setHtml(selector, html) {
+  const el = qs(selector);
+  if (el) el.innerHTML = html;
+}
+
+/**
  * @param {unknown} value
  * @returns {string}
  */

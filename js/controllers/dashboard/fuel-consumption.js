@@ -1,17 +1,11 @@
 import { formatDateID, getLocalTodayIso } from "../../utils/date.js";
 import { escapeHtml, qs } from "../../utils/dom.js";
 import { formatIDR, formatLiters, formatNumber } from "../../utils/metrics.js";
+import { statTile, statusTone } from "../../utils/ui-tokens.js";
 
 const ENDPOINT = "/api/fuel-consumption";
 const CACHE_PREFIX = "vehicle_logbook_fuel_analysis_v1:";
 const MAX_SEGMENTS_SHOWN = 8;
-
-const LEVEL_STYLE = {
-  good: { pill: "bg-emerald-100 text-emerald-700", dot: "bg-emerald-500" },
-  info: { pill: "bg-sky-100 text-sky-700", dot: "bg-sky-500" },
-  warning: { pill: "bg-amber-100 text-amber-800", dot: "bg-amber-500" },
-  critical: { pill: "bg-rose-100 text-rose-700", dot: "bg-rose-500" }
-};
 
 const CONFIDENCE_LABEL = {
   high: "Akurasi tinggi",
@@ -136,22 +130,6 @@ function renderSparkline(segments) {
 }
 
 /**
- * @param {string} label
- * @param {string} value
- * @param {string} [hint]
- * @returns {string}
- */
-function statTile(label, value, hint = "") {
-  return `
-    <div class="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
-      <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">${escapeHtml(label)}</p>
-      <p class="mt-0.5 text-base font-bold text-slate-900 tabular-nums break-words">${escapeHtml(value)}</p>
-      ${hint ? `<p class="mt-0.5 text-[10px] text-slate-500">${escapeHtml(hint)}</p>` : ""}
-    </div>
-  `;
-}
-
-/**
  * @param {any[]} monthly
  * @returns {string}
  */
@@ -220,10 +198,10 @@ function renderInsights(insights) {
 
   return insights
     .map((item) => {
-      const style = LEVEL_STYLE[item.level] || LEVEL_STYLE.info;
+      const dot = statusTone(item.level).bar;
       return `
         <li class="flex items-start gap-2">
-          <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${style.dot}"></span>
+          <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${dot}"></span>
           <div class="min-w-0">
             <p class="text-xs font-semibold text-slate-800 break-words">${escapeHtml(item.title)}</p>
             <p class="text-[11px] text-slate-500 break-words">${escapeHtml(item.detail)}</p>
@@ -358,10 +336,14 @@ export function renderFuelConsumptionBody(report) {
         </div>
 
         <div class="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          ${statTile("Rp / km", cost.cost_per_km === null ? "—" : formatIDR(cost.cost_per_km))}
-          ${statTile("Rp / 100 km", cost.cost_per_100km === null ? "—" : formatIDR(cost.cost_per_100km))}
-          ${statTile("Total Liter", formatLiters(summary.total_liters))}
-          ${statTile("Total Isi", `${summary.fills || 0}x`, `${summary.full_tank_fills || 0} full tank`)}
+          ${statTile({ label: "Rp / km", value: cost.cost_per_km === null ? "—" : formatIDR(cost.cost_per_km) })}
+          ${statTile({ label: "Rp / 100 km", value: cost.cost_per_100km === null ? "—" : formatIDR(cost.cost_per_100km) })}
+          ${statTile({ label: "Total Liter", value: formatLiters(summary.total_liters) })}
+          ${statTile({
+            label: "Total Isi",
+            value: `${summary.fills || 0}x`,
+            hint: `${summary.full_tank_fills || 0} full tank`
+          })}
         </div>
       </div>
     </div>

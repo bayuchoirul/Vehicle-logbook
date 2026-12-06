@@ -82,7 +82,8 @@ vehicle-logbook/
 │       ├── metrics.js
 │       ├── oil-reminder.js        # Jadwal oli bulanan + pengingat H-3 WhatsApp
 │       ├── service-reminders.js   # Pengingat servis per komponen dari riwayat log
-│       └── station-finder.js      # Parsing Overpass, jarak & tautan Google Maps
+│       ├── station-finder.js      # Parsing Overpass, jarak & tautan Google Maps
+│       └── ui-tokens.js           # Sumber tunggal palet status, badge & tile
 ├── scripts/
 │   └── build-config.js            # Generator js/config.js dari ENV
 ├── src/

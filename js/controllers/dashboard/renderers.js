@@ -5,6 +5,7 @@ import {
 } from "../../utils/component-rules.js";
 import { addMonthsToIsoDate, formatDateID, getLocalTodayIso } from "../../utils/date.js";
 import { escapeHtml, qs } from "../../utils/dom.js";
+import { statusBadge } from "../../utils/ui-tokens.js";
 import {
   DEFAULT_SERVICE_INTERVALS_KM,
   MAINTENANCE_CATEGORIES,
@@ -277,13 +278,13 @@ export function renderServiceReminders(vehicle, maintenanceLogs, reminders, isAd
 
   const taxHtml = taxItems
     .map((item) => {
-      const badgeClass = item.overdue
-        ? "bg-rose-100 text-rose-700"
+      const tone = item.overdue
+        ? "overdue"
         : item.urgent
-          ? "bg-amber-100 text-amber-800"
+          ? "due-soon"
           : item.paid
-            ? "bg-emerald-100 text-emerald-700"
-            : "bg-sky-100 text-sky-700";
+            ? "scheduled"
+            : "info";
 
       const statusText = item.overdue
         ? `Terlambat ${Math.abs(item.daysRemaining)} hari`
@@ -311,9 +312,7 @@ export function renderServiceReminders(vehicle, maintenanceLogs, reminders, isAd
             <p class="text-xs text-slate-500">Jatuh tempo: ${escapeHtml(formatDateID(item.dueDate))}</p>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-2 sm:shrink-0 sm:justify-end">
-            <span class="rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${badgeClass}">
-              ${escapeHtml(statusText)}
-            </span>
+            ${statusBadge(tone, statusText)}
             ${actionBtnHtml}
           </div>
         </div>
@@ -323,9 +322,6 @@ export function renderServiceReminders(vehicle, maintenanceLogs, reminders, isAd
 
   const serviceHtml = reminders
     .map((item) => {
-      const badgeClass = item.overdue
-        ? "bg-rose-100 text-rose-700"
-        : "bg-amber-100 text-amber-800";
       const statusText = item.overdue
         ? `Lewat ${formatNumber(Math.abs(item.remainingKm), 0)} km`
         : `Sisa ${formatNumber(item.remainingKm, 0)} km`;
@@ -338,9 +334,7 @@ export function renderServiceReminders(vehicle, maintenanceLogs, reminders, isAd
               0
             )} km</p>
           </div>
-          <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${badgeClass}">
-            ${escapeHtml(statusText)}
-          </span>
+          ${statusBadge(item.overdue ? "overdue" : "due-soon", statusText)}
         </div>
       `;
     })

@@ -2,46 +2,16 @@ import { VEHICLE_TYPE_BADGE } from "../../utils/component-rules.js";
 import { formatDateID, formatDurationDaysID } from "../../utils/date.js";
 import { escapeHtml } from "../../utils/dom.js";
 import { formatNumber } from "../../utils/metrics.js";
+import { STATUS_TONES, statusBadge, statusTone } from "../../utils/ui-tokens.js";
 
 export { renderOilReminderCard } from "../shared/oil-reminder-view.js";
 
-const STATUS_THEME = {
-  overdue: {
-    pill: "bg-rose-100 text-rose-700",
-    bar: "bg-rose-500",
-    accent: "bg-rose-500",
-    card: "border-rose-200 bg-rose-50/40",
-    label: "Terlambat"
-  },
-  "due-soon": {
-    pill: "bg-amber-100 text-amber-800",
-    bar: "bg-amber-500",
-    accent: "bg-amber-500",
-    card: "border-amber-200 bg-amber-50/40",
-    label: "Segera Servis"
-  },
-  scheduled: {
-    pill: "bg-emerald-100 text-emerald-700",
-    bar: "bg-emerald-500",
-    accent: "bg-emerald-500",
-    card: "border-slate-200 bg-white",
-    label: "Terjadwal"
-  },
-  "no-history": {
-    pill: "bg-slate-200/80 text-slate-700",
-    bar: "bg-slate-300",
-    accent: "bg-slate-300",
-    card: "border-slate-200 bg-slate-50/60",
-    label: "Tanpa Riwayat"
-  }
-};
-
 /**
  * @param {import("../../types.js").ServiceReminderStatus} status
- * @returns {(typeof STATUS_THEME)[keyof typeof STATUS_THEME]}
+ * @returns {(typeof STATUS_TONES)[keyof typeof STATUS_TONES]}
  */
 function themeFor(status) {
-  return STATUS_THEME[status] || STATUS_THEME["no-history"];
+  return statusTone(status);
 }
 
 /**
@@ -60,7 +30,7 @@ export function resolveReminderBadge(row) {
       parts.push(`lewat ${formatDurationDaysID(Math.abs(row.remainingDays))}`);
     }
     return {
-      badgeClass: theme.pill,
+      badgeClass: theme.badge,
       statusText: parts.length ? `Terlambat • ${parts.join(" • ")}` : "Terlambat"
     };
   }
@@ -76,7 +46,7 @@ export function resolveReminderBadge(row) {
       );
     }
     return {
-      badgeClass: theme.pill,
+      badgeClass: theme.badge,
       statusText: parts.length ? `Segera • ${parts.join(" • ")}` : "Segera servis"
     };
   }
@@ -86,12 +56,12 @@ export function resolveReminderBadge(row) {
     if (row.remainingKm !== null) parts.push(`${formatNumber(row.remainingKm, 0)} km`);
     if (row.remainingDays !== null) parts.push(formatDurationDaysID(row.remainingDays));
     return {
-      badgeClass: theme.pill,
+      badgeClass: theme.badge,
       statusText: parts.length ? `Aman • ${parts.join(" • ")}` : "Aman"
     };
   }
 
-  return { badgeClass: theme.pill, statusText: "Belum ada riwayat" };
+  return { badgeClass: theme.badge, statusText: "Belum ada riwayat" };
 }
 
 /**
@@ -137,7 +107,7 @@ export function renderHealthRing(score) {
  */
 export function renderReminderCard(row) {
   const theme = themeFor(row.status);
-  const { badgeClass, statusText } = resolveReminderBadge(row);
+  const { statusText } = resolveReminderBadge(row);
   const typeInfo = VEHICLE_TYPE_BADGE[row.vehicleType] || VEHICLE_TYPE_BADGE.all;
 
   const wearPct = Math.max(0, Math.min(100, Math.round(Number(row.peakWearPct) || 0)));
@@ -179,9 +149,7 @@ export function renderReminderCard(row) {
             ${escapeHtml(row.badgeLabel)}
           </span>
         </div>
-        <span class="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold tabular-nums ${badgeClass}">
-          ${escapeHtml(statusText)}
-        </span>
+        ${statusBadge(row.status, statusText, "text-[11px]")}
       </div>
 
       <p class="mt-1 text-xs text-slate-500">${escapeHtml(historyLine)}</p>

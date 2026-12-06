@@ -1,5 +1,6 @@
 import { formatDateID, getLocalTodayIso } from "../../utils/date.js";
 import { escapeHtml } from "../../utils/dom.js";
+import { statusBadge, statusTone } from "../../utils/ui-tokens.js";
 import {
   buildOilReminderMessage,
   buildOilReminderWhatsAppUrl,
@@ -42,12 +43,7 @@ export function renderOilReminderCard(vehicle, maintenanceLogs = [], todayIso = 
     `;
   }
 
-  const badgeClass =
-    reminder.status === "overdue"
-      ? "bg-rose-100 text-rose-700"
-      : reminder.status === "due-today" || reminder.status === "due-soon"
-        ? "bg-amber-100 text-amber-800"
-        : "bg-emerald-100 text-emerald-700";
+  const tone = statusTone(reminder.status);
 
   const statusText =
     reminder.status === "overdue"
@@ -57,13 +53,6 @@ export function renderOilReminderCard(vehicle, maintenanceLogs = [], todayIso = 
         : reminder.status === "due-soon"
           ? `H-${reminder.daysUntilDue}`
           : `${reminder.daysUntilDue} hari lagi`;
-
-  const barClass =
-    reminder.status === "overdue"
-      ? "bg-rose-500"
-      : reminder.status === "due-today" || reminder.status === "due-soon"
-        ? "bg-amber-500"
-        : "bg-emerald-500";
 
   const message = buildOilReminderMessage({ vehicle, reminder, todayIso });
   const waUrl = buildOilReminderWhatsAppUrl(vehicle.whatsapp_number, message);
@@ -83,9 +72,7 @@ export function renderOilReminderCard(vehicle, maintenanceLogs = [], todayIso = 
           </p>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-2 sm:shrink-0 sm:justify-end">
-          <span class="rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${badgeClass}">
-            ${escapeHtml(statusText)}
-          </span>
+          ${statusBadge(reminder.status, statusText)}
           <a
             href="${escapeHtml(waUrl)}"
             target="_blank"
@@ -106,7 +93,7 @@ export function renderOilReminderCard(vehicle, maintenanceLogs = [], todayIso = 
 
       <div class="mt-2 flex items-center gap-2">
         <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200/80">
-          <div class="${barClass} h-full rounded-full transition-all" style="width: ${progress}%"></div>
+          <div class="${tone.bar} h-full rounded-full transition-all" style="width: ${progress}%"></div>
         </div>
         <span class="shrink-0 text-[10px] font-semibold text-slate-500 tabular-nums">
           ${progress}% dari ${reminder.intervalDays} hari
