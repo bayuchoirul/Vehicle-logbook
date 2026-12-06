@@ -11,6 +11,8 @@
  * @property {number | null} [initial_odometer_km]
  * @property {string | null} [tax_due_date]
  * @property {string | null} [plate_due_date]
+ * @property {string | null} [whatsapp_number]
+ * @property {number | null} [oil_change_interval_months]
  * @property {string} [created_at]
  */
 
@@ -187,6 +189,25 @@
  * @property {number} remainingDays
  * @property {number} peakWearPct
  * @property {number} secondaryWearPct
+ */
+
+/**
+ * @typedef {"no-history" | "scheduled" | "due-soon" | "due-today" | "overdue"} OilChangeReminderStatus
+ */
+
+/**
+ * @typedef {Object} OilChangeReminder
+ * @property {boolean} hasHistory
+ * @property {string} lastChangeDate
+ * @property {number} lastChangeOdometer
+ * @property {number} intervalMonths
+ * @property {number} leadDays
+ * @property {string} dueDate
+ * @property {string} reminderDate
+ * @property {number} daysUntilDue
+ * @property {number} daysUntilReminder
+ * @property {OilChangeReminderStatus} status
+ * @property {boolean} shouldNotify
  */
 
 /**

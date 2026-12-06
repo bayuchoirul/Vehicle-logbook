@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS public.vehicles (
   current_odometer_km NUMERIC(10, 1) NOT NULL DEFAULT 0 CHECK (current_odometer_km >= 0),
   tax_due_date DATE NULL,
   plate_due_date DATE NULL,
+  whatsapp_number TEXT DEFAULT '',
+  oil_change_interval_months INTEGER NOT NULL DEFAULT 1 CHECK (oil_change_interval_months > 0),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -37,6 +39,8 @@ ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS initial_odometer_km NUMERIC
 ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS current_odometer_km NUMERIC(10, 1) DEFAULT 0;
 ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS tax_due_date DATE NULL;
 ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS plate_due_date DATE NULL;
+ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS whatsapp_number TEXT DEFAULT '';
+ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS oil_change_interval_months INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT now();
 ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT now();
 ALTER TABLE public.vehicles ALTER COLUMN user_id SET DEFAULT auth.uid();
@@ -206,6 +210,24 @@ BEGIN
 END;
 $$;
 
+-- 1.7 Reminder Dispatch Log Table
+CREATE TABLE IF NOT EXISTS public.reminder_dispatch_log (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  vehicle_id UUID NOT NULL REFERENCES public.vehicles(id) ON DELETE CASCADE,
+  reminder_kind TEXT NOT NULL DEFAULT 'oil_change',
+  due_date DATE NOT NULL,
+  channel TEXT NOT NULL DEFAULT 'whatsapp',
+  status TEXT NOT NULL DEFAULT 'sent' CHECK (status IN ('sent', 'failed', 'skipped')),
+  provider TEXT DEFAULT '',
+  message TEXT DEFAULT '',
+  error TEXT DEFAULT '',
+  sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (vehicle_id, reminder_kind, due_date, channel)
+);
+
+CREATE INDEX IF NOT EXISTS idx_reminder_dispatch_due
+  ON public.reminder_dispatch_log(reminder_kind, due_date DESC);
+
 -- ============================================================================
 -- 2. FUNCTIONS & TRIGGERS
 -- ============================================================================
@@ -281,6 +303,7 @@ ALTER TABLE public.fuel_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.maintenance_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_component_rules ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.fuel_prices ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.reminder_dispatch_log ENABLE ROW LEVEL SECURITY;
 
 -- Vehicles Policies (Read: authenticated, Write: admin only)
 DROP POLICY IF EXISTS "vehicles_select_own" ON public.vehicles;

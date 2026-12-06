@@ -137,6 +137,7 @@ export function registerDashboardModals({
     setInputValue("#edit-vehicle-name", vehicle.name || "");
     setInputValue("#edit-vehicle-type", getVehicleMotorType(vehicle));
     setInputValue("#edit-vehicle-plate", vehicle.plate_number || "");
+    setInputValue("#edit-vehicle-whatsapp", vehicle.whatsapp_number || "");
     setInputValue("#edit-vehicle-tank", String(vehicle.tank_capacity_liters ?? 3.7));
     setInputValue("#edit-vehicle-brand-model", vehicle.brand_model || "");
     setInputValue("#edit-vehicle-initial-odo", String(vehicle.initial_odometer_km ?? 0));
@@ -336,6 +337,7 @@ export function registerDashboardModals({
           name: String(formData.get("name") || ""),
           vehicle_type: vehicleType,
           plate_number: String(formData.get("plate_number") || ""),
+          whatsapp_number: String(formData.get("whatsapp_number") || ""),
           fuel_type: String(formData.get("fuel_type") || "Pertamax"),
           tank_capacity_liters: parseNumericInput(formData.get("tank_capacity_liters"), 3.7),
           initial_odometer_km: parseNumericInput(formData.get("initial_odometer_km"), 0),
@@ -401,6 +403,7 @@ export function registerDashboardModals({
           name: String(formData.get("name") || "").trim(),
           vehicle_type: vehicleType,
           plate_number: String(formData.get("plate_number") || "").trim() || null,
+          whatsapp_number: String(formData.get("whatsapp_number") || "").trim() || null,
           brand_model: String(formData.get("brand_model") || "").trim() || null,
           fuel_type: String(formData.get("fuel_type") || "Pertamax"),
           tank_capacity_liters: parseNumericInput(formData.get("tank_capacity_liters"), 3.7),

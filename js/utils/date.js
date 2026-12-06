@@ -93,6 +93,22 @@ export function addYearsToIsoDate(isoDate, years) {
 }
 
 /**
+ * Adds a whole number of calendar days to an ISO date string (YYYY-MM-DD).
+ *
+ * @param {string} isoDate
+ * @param {number} days
+ * @returns {string}
+ */
+export function addDaysToIsoDate(isoDate, days) {
+  const match = ISO_DATE_PREFIX_RE.exec(String(isoDate || ""));
+  if (!match) return getLocalTodayIso();
+
+  const utc = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const shifted = new Date(utc + Math.round(days) * MS_PER_DAY);
+  return shifted.toISOString().slice(0, 10);
+}
+
+/**
  * Calculates calendar days between two YYYY-MM-DD dates (positive when toIso > fromIso).
  *
  * @param {string} fromIso

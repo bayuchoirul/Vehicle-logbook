@@ -159,6 +159,44 @@ npm run typecheck
 
 ---
 
+## 🔔 Pengingat Ganti Oli Bulanan (H-3 via WhatsApp)
+
+Setiap kendaraan memiliki jadwal ganti oli mesin **bulanan**. Jadwal dihitung dari catatan servis oli terakhir:
+
+- Contoh: ganti oli **1 Desember 2026** → jatuh tempo berikutnya **1 Januari 2027**.
+- Pengingat **H-3** dijadwalkan **29 Desember 2026**.
+- Jika ada catatan oli baru, jadwal otomatis bergeser satu bulan dari tanggal tersebut.
+
+Komponen yang terlibat:
+
+| Berkas | Fungsi |
+| --- | --- |
+| `js/utils/oil-reminder.js` | Logika jadwal bulanan, tanggal H-3, dan teks pesan WhatsApp |
+| `api/oil-reminder.js` | Endpoint cron harian yang mengirim WhatsApp dan mencatat pengiriman |
+| `reminder_dispatch_log` | Tabel penanda pengingat yang sudah terkirim agar tidak dobel |
+
+### Konfigurasi
+
+1. Jalankan ulang `database/schema.sql` di Supabase SQL Editor. Skrip ini menambahkan kolom `vehicles.whatsapp_number`, `vehicles.oil_change_interval_months`, dan tabel `reminder_dispatch_log`.
+2. Isi Environment Variables di Vercel:
+   - `SUPABASE_SERVICE_ROLE_KEY` — dibutuhkan cron untuk membaca data lintas pengguna.
+   - `CRON_SECRET` — Vercel Cron otomatis mengirim `Authorization: Bearer <CRON_SECRET>`.
+   - `WHATSAPP_PROVIDER` — `fonnte` (default) atau `callmebot`.
+   - `WHATSAPP_API_TOKEN` — token Fonnte, atau `WHATSAPP_CALLMEBOT_APIKEY` untuk CallMeBot.
+   - `OIL_REMINDER_LEAD_DAYS` — default `3`.
+3. Isi **Nomor WhatsApp Pengingat** pada modal Tambah/Edit Kendaraan.
+
+`vercel.json` sudah menjadwalkan cron harian `0 1 * * *` (08:00 WIB) ke `/api/oil-reminder`. Untuk memeriksa jadwal tanpa mengirim pesan:
+
+```bash
+curl -H "Authorization: Bearer $CRON_SECRET" \
+  "https://your-app.vercel.app/api/oil-reminder?preview=1&today=2026-12-29"
+```
+
+Tombol **Kirim WhatsApp** pada kartu pengingat membuka `wa.me` dengan pesan yang sudah terisi, sehingga tetap bisa dipakai tanpa provider otomatis.
+
+---
+
 ## 🌐 Deployment ke Vercel
 
 Repositori ini telah dilengkapi dengan berkas konfigurasi `vercel.json`. Untuk melakukan *deployment*:

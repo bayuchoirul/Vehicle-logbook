@@ -82,7 +82,8 @@ export async function createVehicle(payload) {
     tank_capacity_liters: Number(payload.tank_capacity_liters ?? 3.7),
     initial_odometer_km: Number(payload.initial_odometer_km ?? 0),
     tax_due_date: sanitizeOptionalText(payload.tax_due_date),
-    plate_due_date: sanitizeOptionalText(payload.plate_due_date)
+    plate_due_date: sanitizeOptionalText(payload.plate_due_date),
+    whatsapp_number: sanitizeOptionalText(payload.whatsapp_number)
   };
 
   return unwrap(supabase.from("vehicles").insert(row).select().single());
@@ -95,8 +96,14 @@ export async function createVehicle(payload) {
  */
 export async function updateVehicle(vehicleId, updates) {
   const supabase = await getSupabaseClient();
+  const payload = { ...updates };
+
+  if ("whatsapp_number" in payload) {
+    payload.whatsapp_number = sanitizeOptionalText(payload.whatsapp_number);
+  }
+
   return unwrap(
-    supabase.from("vehicles").update(updates).eq("id", vehicleId).select().single()
+    supabase.from("vehicles").update(payload).eq("id", vehicleId).select().single()
   );
 }
 
