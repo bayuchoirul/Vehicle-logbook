@@ -1,11 +1,13 @@
 import {
   buildOilReminderMessage,
   normalizeWhatsAppNumber,
-  resolveOilChangeReminder
+  resolveOilChangeReminder,
+  shouldSendOilReminder
 } from "../js/utils/oil-reminder.js";
 import { extractIsoDate, getLocalTodayIso } from "../js/utils/date.js";
 
 const DEFAULT_LEAD_DAYS = 3;
+const DEFAULT_OVERDUE_REPEAT_DAYS = 3;
 const REMINDER_KIND = "oil_change";
 
 /**
@@ -16,11 +18,15 @@ const REMINDER_KIND = "oil_change";
  *   provider: string,
  *   fonnteToken: string,
  *   callMeBotApiKey: string,
- *   leadDays: number
+ *   leadDays: number,
+ *   overdueRepeatDays: number
  * }}
  */
 function readConfig() {
   const parsedLead = Number(process.env.OIL_REMINDER_LEAD_DAYS ?? DEFAULT_LEAD_DAYS);
+  const parsedRepeat = Number(
+    process.env.OIL_REMINDER_OVERDUE_REPEAT_DAYS ?? DEFAULT_OVERDUE_REPEAT_DAYS
+  );
   return {
     supabaseUrl: String(process.env.SUPABASE_URL || "").replace(/\/+$/, ""),
     serviceRoleKey: String(process.env.SUPABASE_SERVICE_ROLE_KEY || ""),
@@ -29,7 +35,11 @@ function readConfig() {
     fonnteToken: String(process.env.WHATSAPP_API_TOKEN || process.env.FONNTE_TOKEN || ""),
     callMeBotApiKey: String(process.env.WHATSAPP_CALLMEBOT_APIKEY || ""),
     leadDays:
-      Number.isFinite(parsedLead) && parsedLead >= 0 ? Math.round(parsedLead) : DEFAULT_LEAD_DAYS
+      Number.isFinite(parsedLead) && parsedLead >= 0 ? Math.round(parsedLead) : DEFAULT_LEAD_DAYS,
+    overdueRepeatDays:
+      Number.isFinite(parsedRepeat) && parsedRepeat >= 1
+        ? Math.round(parsedRepeat)
+        : DEFAULT_OVERDUE_REPEAT_DAYS
   };
 }
 
@@ -104,40 +114,55 @@ function groupLogsByVehicle(logs) {
 }
 
 /**
+ * Reads the most recent dispatch for a due date so the cron can tell which
+ * escalation stage already went out.
+ *
  * @param {ReturnType<typeof readConfig>} config
  * @param {string} vehicleId
  * @param {string} dueDate
- * @returns {Promise<boolean>}
+ * @returns {Promise<{ stage: string | null, sentAt: string | null }>}
  */
-async function hasSentReminder(config, vehicleId, dueDate) {
+async function getLastDispatch(config, vehicleId, dueDate) {
   const rows = await supabaseGet(
     config,
-    `reminder_dispatch_log?select=id&vehicle_id=eq.${encodeURIComponent(
+    `reminder_dispatch_log?select=stage,sent_at&vehicle_id=eq.${encodeURIComponent(
       vehicleId
     )}&reminder_kind=eq.${REMINDER_KIND}&due_date=eq.${encodeURIComponent(
       dueDate
-    )}&channel=eq.whatsapp&status=eq.sent&limit=1`
+    )}&channel=eq.whatsapp&status=eq.sent&order=sent_at.desc&limit=1`
   );
-  return Array.isArray(rows) && rows.length > 0;
+
+  const row = Array.isArray(rows) ? rows[0] : null;
+  return {
+    stage: row?.stage ? String(row.stage) : null,
+    sentAt: row?.sent_at ? String(row.sent_at) : null
+  };
 }
 
 /**
  * @param {ReturnType<typeof readConfig>} config
- * @param {{ vehicleId: string, dueDate: string, message: string, provider: string }} entry
+ * @param {{
+ *   vehicleId: string,
+ *   dueDate: string,
+ *   stage: string,
+ *   message: string,
+ *   provider: string
+ * }} entry
  * @returns {Promise<void>}
  */
-async function recordDispatch(config, { vehicleId, dueDate, message, provider }) {
+async function recordDispatch(config, { vehicleId, dueDate, stage, message, provider }) {
   const res = await fetch(`${config.supabaseUrl}/rest/v1/reminder_dispatch_log`, {
     method: "POST",
     headers: {
       ...supabaseHeaders(config),
       "Content-Type": "application/json",
-      Prefer: "return=minimal"
+      Prefer: "return=minimal,resolution=merge-duplicates"
     },
     body: JSON.stringify({
       vehicle_id: vehicleId,
       reminder_kind: REMINDER_KIND,
       due_date: dueDate,
+      stage,
       channel: "whatsapp",
       status: "sent",
       provider,
@@ -303,6 +328,7 @@ export default async function handler(req, res) {
         dueDate: reminder.dueDate,
         reminderDate: reminder.reminderDate,
         daysUntilDue: reminder.daysUntilDue,
+        stage: reminder.stage,
         status: reminder.status,
         shouldNotify: reminder.shouldNotify,
         action: "skipped"
@@ -314,7 +340,7 @@ export default async function handler(req, res) {
         continue;
       }
 
-      if (!reminder.shouldNotify) {
+      if (!reminder.stage) {
         entry.action = "not-due";
         results.push(entry);
         continue;
@@ -327,7 +353,19 @@ export default async function handler(req, res) {
         continue;
       }
 
-      if (await hasSentReminder(config, String(vehicle.id), reminder.dueDate)) {
+      const lastDispatch = await getLastDispatch(config, String(vehicle.id), reminder.dueDate);
+      entry.lastStage = lastDispatch.stage;
+
+      if (
+        !shouldSendOilReminder({
+          stage: reminder.stage,
+          daysUntilDue: reminder.daysUntilDue,
+          lastSentStage: /** @type {any} */ (lastDispatch.stage),
+          lastSentAtIso: lastDispatch.sentAt,
+          todayIso,
+          repeatDays: config.overdueRepeatDays
+        })
+      ) {
         entry.action = "already-sent";
         results.push(entry);
         continue;
@@ -357,6 +395,7 @@ export default async function handler(req, res) {
         await recordDispatch(config, {
           vehicleId: String(vehicle.id),
           dueDate: reminder.dueDate,
+          stage: String(reminder.stage),
           message,
           provider: config.provider
         });

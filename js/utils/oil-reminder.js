@@ -9,8 +9,15 @@ import {
 
 export const OIL_CHANGE_INTERVAL_MONTHS = 1;
 export const OIL_REMINDER_LEAD_DAYS = 3;
+export const OIL_OVERDUE_REPEAT_DAYS = 3;
 
-const OIL_TITLE_KEYWORDS = ["oli mesin", "oli gardan", "engine oil", "ganti oli"];
+const OIL_EXPLICIT_KEYWORDS = ["oli mesin", "engine oil"];
+const OIL_GENERIC_KEYWORDS = ["ganti oli"];
+const OIL_EXCLUDE_KEYWORDS = ["gardan", "gear", "transmisi", "transmission"];
+
+/**
+ * @typedef {"h3" | "h1" | "due" | "overdue"} OilReminderStage
+ */
 
 /**
  * @param {import("../types.js").MaintenanceLog | null | undefined} log
@@ -18,10 +25,20 @@ const OIL_TITLE_KEYWORDS = ["oli mesin", "oli gardan", "engine oil", "ganti oli"
  */
 export function isOilChangeLog(log) {
   if (!log) return false;
-  if (String(log.category || "").toLowerCase() === "oil_change") return true;
 
   const title = String(log.title || "").toLowerCase();
-  return OIL_TITLE_KEYWORDS.some((keyword) => title.includes(keyword));
+
+  // An explicit engine-oil mention wins, so a combined "Oli Mesin & Gardan"
+  // entry still resets the engine schedule.
+  if (OIL_EXPLICIT_KEYWORDS.some((keyword) => title.includes(keyword))) return true;
+
+  // Gear/transmission oil is a separate component: it must never reset the
+  // monthly engine oil schedule.
+  if (OIL_EXCLUDE_KEYWORDS.some((keyword) => title.includes(keyword))) return false;
+
+  if (OIL_GENERIC_KEYWORDS.some((keyword) => title.includes(keyword))) return true;
+
+  return String(log.category || "").toLowerCase() === "oil_change";
 }
 
 /**
@@ -96,6 +113,10 @@ export function resolveOilChangeReminder({
       reminderDate: "",
       daysUntilDue: 0,
       daysUntilReminder: 0,
+      intervalDays: 0,
+      elapsedDays: 0,
+      progressPct: 0,
+      stage: null,
       status: "no-history",
       shouldNotify: false
     };
@@ -106,6 +127,12 @@ export function resolveOilChangeReminder({
   const reminderDate = addDaysToIsoDate(dueDate, -lead);
   const daysUntilDue = diffCalendarDaysIso(today, dueDate);
   const daysUntilReminder = diffCalendarDaysIso(today, reminderDate);
+  const intervalDays = diffCalendarDaysIso(lastChangeDate, dueDate);
+  const elapsedDays = diffCalendarDaysIso(lastChangeDate, today);
+  const progressPct =
+    intervalDays > 0
+      ? Math.max(0, Math.min(100, Math.round((elapsedDays / intervalDays) * 100)))
+      : 100;
 
   /** @type {import("../types.js").OilChangeReminderStatus} */
   let status = "scheduled";
@@ -123,13 +150,84 @@ export function resolveOilChangeReminder({
     reminderDate,
     daysUntilDue,
     daysUntilReminder,
+    intervalDays,
+    elapsedDays,
+    progressPct,
+    stage: resolveOilReminderStage({ daysUntilDue, leadDays: lead, hasHistory: true }),
     status,
     shouldNotify: daysUntilDue <= lead
   };
 }
 
 /**
- * Builds the Indonesian WhatsApp reminder text for one vehicle.
+ * Maps the countdown to the escalation stage that drives notification copy.
+ *
+ * @param {{
+ *   daysUntilDue: number,
+ *   leadDays?: number,
+ *   hasHistory?: boolean
+ * }} params
+ * @returns {OilReminderStage | null}
+ */
+export function resolveOilReminderStage({
+  daysUntilDue,
+  leadDays = OIL_REMINDER_LEAD_DAYS,
+  hasHistory = true
+}) {
+  if (!hasHistory) return null;
+
+  const days = Number(daysUntilDue);
+  if (!Number.isFinite(days)) return null;
+
+  if (days < 0) return "overdue";
+  if (days === 0) return "due";
+  if (days === 1) return "h1";
+  if (days <= Number(leadDays)) return "h3";
+  return null;
+}
+
+/**
+ * Decides whether the cron should send now, given the last stage already sent
+ * for this due date. Overdue reminders repeat every few days so an ignored
+ * reminder does not go silent.
+ *
+ * @param {{
+ *   stage: OilReminderStage | null,
+ *   daysUntilDue: number,
+ *   lastSentStage?: OilReminderStage | null,
+ *   lastSentAtIso?: string | null,
+ *   todayIso?: string,
+ *   repeatDays?: number
+ * }} params
+ * @returns {boolean}
+ */
+export function shouldSendOilReminder({
+  stage,
+  daysUntilDue,
+  lastSentStage = null,
+  lastSentAtIso = null,
+  todayIso = getLocalTodayIso(),
+  repeatDays = OIL_OVERDUE_REPEAT_DAYS
+}) {
+  if (!stage) return false;
+
+  if (stage !== "overdue") {
+    return lastSentStage !== stage;
+  }
+
+  if (lastSentStage !== "overdue") return true;
+
+  const lastSentDate = extractIsoDate(lastSentAtIso);
+  if (!lastSentDate) return true;
+
+  const today = extractIsoDate(todayIso) || getLocalTodayIso();
+  const sinceLast = diffCalendarDaysIso(lastSentDate, today);
+  return sinceLast >= Math.max(1, Number(repeatDays) || OIL_OVERDUE_REPEAT_DAYS);
+}
+
+/**
+ * Builds the Indonesian WhatsApp reminder text for one vehicle, adapted to the
+ * escalation stage so the call to action matches the urgency.
  *
  * @param {{
  *   vehicle?: import("../types.js").Vehicle | null,
@@ -143,29 +241,62 @@ export function buildOilReminderMessage({ vehicle = null, reminder, todayIso = g
   const plate = String(vehicle?.plate_number || "").trim();
   const title = plate ? `${name} (${plate})` : name;
 
+  const stage = reminder.stage || resolveOilReminderStage(reminder);
+
+  const headline =
+    stage === "overdue"
+      ? "*Oli Mesin TERLAMBAT Diganti*"
+      : stage === "due"
+        ? "*Jadwal Ganti Oli Mesin HARI INI*"
+        : "*Pengingat Ganti Oli Mesin*";
+
   const lines = [
-    "*Pengingat Ganti Oli Mesin*",
+    headline,
     title,
     "",
     `Oli terakhir diganti: ${formatDateID(reminder.lastChangeDate)}`,
     `Jadwal ganti berikutnya: ${formatDateID(reminder.dueDate)}`
   ];
 
-  if (reminder.status === "overdue") {
+  if (stage === "overdue") {
     lines.push(`Status: TERLAMBAT ${Math.abs(reminder.daysUntilDue)} hari`);
-  } else if (reminder.status === "due-today") {
+  } else if (stage === "due") {
     lines.push("Status: jatuh tempo HARI INI");
+  } else if (stage === "h1") {
+    lines.push("Status: jatuh tempo BESOK");
   } else {
     lines.push(`Status: H-${reminder.daysUntilDue} menuju jadwal ganti oli`);
   }
 
-  lines.push(
-    "",
-    `Jadwal pengingat H-${reminder.leadDays}: ${formatDateID(reminder.reminderDate)}`,
-    "Segera jadwalkan ganti oli mesin agar performa mesin tetap optimal."
-  );
+  if (reminder.lastChangeOdometer > 0) {
+    lines.push(`Odometer saat ganti terakhir: ${reminder.lastChangeOdometer.toLocaleString("id-ID")} km`);
+  }
+
+  const action =
+    stage === "overdue"
+      ? "Segera ganti oli mesin. Menunda berisiko mempercepat keausan mesin."
+      : stage === "due"
+        ? "Ganti oli mesin hari ini agar performa mesin tetap optimal."
+        : "Segera jadwalkan ganti oli mesin agar performa mesin tetap optimal.";
+
+  lines.push("", action);
 
   return lines.join("\n");
+}
+
+/**
+ * Finds the component rule id for engine oil so the UI can preselect the
+ * maintenance category when logging an oil change from the reminder card.
+ *
+ * @param {import("../types.js").VehicleComponentRule[]} [rules=[]]
+ * @returns {string}
+ */
+export function resolveOilRuleId(rules = []) {
+  const match = (rules || []).find((rule) => {
+    const name = String(rule.category_name || "").toLowerCase();
+    return name.includes("oli mesin") || name.includes("engine oil");
+  });
+  return match?.id || "";
 }
 
 /**

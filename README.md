@@ -239,13 +239,35 @@ Setiap kendaraan memiliki jadwal ganti oli mesin **bulanan**. Jadwal dihitung da
 - Pengingat **H-3** dijadwalkan **29 Desember 2026**.
 - Jika ada catatan oli baru, jadwal otomatis bergeser satu bulan dari tanggal tersebut.
 
+### Alur eskalasi
+
+Pengingat tidak berhenti di satu kali kirim. Cron harian mengirim pada setiap tahap, dan tiap tahap hanya dikirim sekali per tanggal jatuh tempo:
+
+| Tahap | Kapan | Isi pesan |
+| --- | --- | --- |
+| `h3` | 3 hari sebelum jatuh tempo | "Pengingat Ganti Oli Mesin" |
+| `h1` | 1 hari sebelum jatuh tempo | "Status: jatuh tempo BESOK" |
+| `due` | Hari jatuh tempo | "Jadwal Ganti Oli Mesin HARI INI" |
+| `overdue` | Setelah jatuh tempo, diulang tiap 3 hari | "Oli Mesin TERLAMBAT Diganti" |
+
+Pengingat terlambat diulang agar tidak hilang begitu saja saat diabaikan. Jarak pengulangan diatur lewat `OIL_REMINDER_OVERDUE_REPEAT_DAYS`.
+
+### Menutup siklus
+
+Kartu pengingat di dashboard punya tombol **Sudah Ganti Oli** yang langsung membuka modal Catat Servis dengan kategori oli mesin terpilih. Begitu log tersimpan, jadwal berikutnya otomatis dihitung ulang dan penghitung tahap kembali ke nol.
+
+### Oli gardan bukan oli mesin
+
+Log berjudul "Ganti Oli Gardan", "Oli Transmisi", atau "Gear Oil" **tidak** mereset jadwal oli mesin, karena keduanya komponen berbeda. Log gabungan seperti "Ganti Oli Mesin & Gardan" tetap dihitung sebagai oli mesin.
+
 Komponen yang terlibat:
 
 | Berkas | Fungsi |
 | --- | --- |
-| `js/utils/oil-reminder.js` | Logika jadwal bulanan, tanggal H-3, dan teks pesan WhatsApp |
-| `api/oil-reminder.js` | Endpoint cron harian yang mengirim WhatsApp dan mencatat pengiriman |
-| `reminder_dispatch_log` | Tabel penanda pengingat yang sudah terkirim agar tidak dobel |
+| `js/utils/oil-reminder.js` | Jadwal bulanan, tahap eskalasi, progres, dan teks pesan WhatsApp |
+| `js/controllers/shared/oil-reminder-view.js` | Kartu pengingat dengan progres dan tombol aksi |
+| `api/oil-reminder.js` | Endpoint cron harian yang mengirim WhatsApp dan mencatat tahap |
+| `reminder_dispatch_log` | Penanda tahap yang sudah terkirim agar tidak dobel |
 
 ### Konfigurasi
 
@@ -256,6 +278,7 @@ Komponen yang terlibat:
    - `WHATSAPP_PROVIDER` — `fonnte` (default) atau `callmebot`.
    - `WHATSAPP_API_TOKEN` — token Fonnte, atau `WHATSAPP_CALLMEBOT_APIKEY` untuk CallMeBot.
    - `OIL_REMINDER_LEAD_DAYS` — default `3`.
+   - `OIL_REMINDER_OVERDUE_REPEAT_DAYS` — default `3`, jarak pengingat ulang saat terlambat.
 3. Isi **Nomor WhatsApp Pengingat** pada modal Tambah/Edit Kendaraan.
 
 `vercel.json` sudah menjadwalkan cron harian `0 1 * * *` (08:00 WIB) ke `/api/oil-reminder`. Untuk memeriksa jadwal tanpa mengirim pesan:

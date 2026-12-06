@@ -218,12 +218,33 @@ CREATE TABLE IF NOT EXISTS public.reminder_dispatch_log (
   due_date DATE NOT NULL,
   channel TEXT NOT NULL DEFAULT 'whatsapp',
   status TEXT NOT NULL DEFAULT 'sent' CHECK (status IN ('sent', 'failed', 'skipped')),
+  stage TEXT NOT NULL DEFAULT 'h3',
   provider TEXT DEFAULT '',
   message TEXT DEFAULT '',
   error TEXT DEFAULT '',
   sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (vehicle_id, reminder_kind, due_date, channel)
+  UNIQUE (vehicle_id, reminder_kind, due_date, stage, channel)
 );
+
+ALTER TABLE public.reminder_dispatch_log ADD COLUMN IF NOT EXISTS stage TEXT NOT NULL DEFAULT 'h3';
+
+-- Database lama memakai UNIQUE tanpa kolom stage, yang akan memblokir tahap
+-- berikutnya untuk tanggal jatuh tempo yang sama.
+ALTER TABLE public.reminder_dispatch_log
+  DROP CONSTRAINT IF EXISTS reminder_dispatch_log_vehicle_id_reminder_kind_due_date_channel_key;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'reminder_dispatch_log_vehicle_kind_due_stage_channel_key'
+  ) THEN
+    ALTER TABLE public.reminder_dispatch_log
+      ADD CONSTRAINT reminder_dispatch_log_vehicle_kind_due_stage_channel_key
+      UNIQUE (vehicle_id, reminder_kind, due_date, stage, channel);
+  END IF;
+END;
+$$;
 
 CREATE INDEX IF NOT EXISTS idx_reminder_dispatch_due
   ON public.reminder_dispatch_log(reminder_kind, due_date DESC);

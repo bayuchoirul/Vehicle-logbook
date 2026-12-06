@@ -26,6 +26,7 @@ import {
 } from "../utils/metrics.js";
 import { registerDashboardModals, updateFuelLitersPreview } from "./dashboard/modals.js";
 import { renderFuelConsumptionSection } from "./dashboard/fuel-consumption.js";
+import { resolveOilRuleId } from "../utils/oil-reminder.js";
 import {
   registerMonthlyReportControls,
   renderMonthlyReport
@@ -208,7 +209,13 @@ function bindDashboardEvents() {
     });
   });
 
-  const { openFuelModal, openPayTaxModal } = registerDashboardModals({
+  qs("#service-reminders-list")?.addEventListener("click", (event) => {
+    const target = /** @type {HTMLElement} */ (event.target);
+    if (!target.closest("[data-log-oil-change]")) return;
+    openMaintModalWithRule(resolveOilRuleId(state.componentRules));
+  });
+
+  const { openFuelModal, openMaintModalWithRule, openPayTaxModal } = registerDashboardModals({
     state,
     getActiveVehicle,
     ensureAdminOrToast,

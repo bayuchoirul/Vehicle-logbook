@@ -298,6 +298,12 @@ function bindEvents() {
     state.selectedBadgeFilter = select.value || "ALL";
     renderPage();
   });
+
+  qs("#service-reminders-list")?.addEventListener("click", (event) => {
+    const target = /** @type {HTMLElement} */ (event.target);
+    if (!target.closest("[data-log-oil-change]")) return;
+    window.location.href = "./index.html";
+  });
 }
 
 async function initComponentsPage() {

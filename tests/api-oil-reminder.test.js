@@ -200,6 +200,7 @@ test("cron sends the H-3 WhatsApp reminder once and records the dispatch", async
     assert.equal(dispatches[0].vehicle_id, "v1");
     assert.equal(dispatches[0].reminder_kind, "oil_change");
     assert.equal(dispatches[0].due_date, "2027-01-01");
+    assert.equal(dispatches[0].stage, "h3");
     assert.equal(dispatches[0].status, "sent");
   } finally {
     globalThis.fetch = originalFetch;
@@ -215,7 +216,7 @@ test("cron skips a reminder already recorded for the same due date", async () =>
     installFetch({
       vehicles: [vehicle],
       logs: [oilLog],
-      dispatchRows: [{ id: "d1" }],
+      dispatchRows: [{ stage: "h3", sent_at: "2026-12-29T01:00:00+00:00" }],
       onSend: () => {
         sendCalls += 1;
       }
@@ -227,7 +228,58 @@ test("cron skips a reminder already recorded for the same due date", async () =>
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.sent, 0);
     assert.equal(res.body.results[0].action, "already-sent");
+    assert.equal(res.body.results[0].lastStage, "h3");
     assert.equal(sendCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("cron escalates to the next stage when only H-3 was sent", async () => {
+  resetEnv({ ...SUPABASE_ENV, WHATSAPP_PROVIDER: "fonnte", WHATSAPP_API_TOKEN: "token-abc" });
+  const originalFetch = globalThis.fetch;
+  const dispatches = [];
+
+  try {
+    installFetch({
+      vehicles: [vehicle],
+      logs: [oilLog],
+      dispatchRows: [{ stage: "h3", sent_at: "2026-12-29T01:00:00+00:00" }],
+      onDispatch: (row) => dispatches.push(row)
+    });
+
+    const res = createMockRes();
+    await handler({ method: "GET", query: { today: "2026-12-31" }, headers: {} }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.sent, 1);
+    assert.equal(res.body.results[0].stage, "h1");
+    assert.equal(res.body.results[0].action, "sent");
+    assert.equal(dispatches[0].stage, "h1");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("cron repeats an overdue reminder only after the repeat window", async () => {
+  resetEnv({ ...SUPABASE_ENV, WHATSAPP_PROVIDER: "fonnte", WHATSAPP_API_TOKEN: "token-abc" });
+  const originalFetch = globalThis.fetch;
+
+  try {
+    installFetch({
+      vehicles: [vehicle],
+      logs: [oilLog],
+      dispatchRows: [{ stage: "overdue", sent_at: "2027-01-03T01:00:00+00:00" }]
+    });
+
+    const tooSoon = createMockRes();
+    await handler({ method: "GET", query: { today: "2027-01-04" }, headers: {} }, tooSoon);
+    assert.equal(tooSoon.body.results[0].action, "already-sent");
+
+    const dueAgain = createMockRes();
+    await handler({ method: "GET", query: { today: "2027-01-06" }, headers: {} }, dueAgain);
+    assert.equal(dueAgain.body.results[0].action, "sent");
+    assert.equal(dueAgain.body.results[0].stage, "overdue");
   } finally {
     globalThis.fetch = originalFetch;
   }

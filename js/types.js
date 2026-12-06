@@ -206,6 +206,10 @@
  * @property {string} reminderDate
  * @property {number} daysUntilDue
  * @property {number} daysUntilReminder
+ * @property {number} intervalDays
+ * @property {number} elapsedDays
+ * @property {number} progressPct
+ * @property {"h3" | "h1" | "due" | "overdue" | null} stage
  * @property {OilChangeReminderStatus} status
  * @property {boolean} shouldNotify
  */

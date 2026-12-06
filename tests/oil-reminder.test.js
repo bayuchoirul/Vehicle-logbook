@@ -4,8 +4,11 @@ import {
   buildOilReminderMessage,
   buildOilReminderWhatsAppUrl,
   findLatestOilChangeLog,
+  isOilChangeLog,
   normalizeWhatsAppNumber,
-  resolveOilChangeReminder
+  resolveOilChangeReminder,
+  resolveOilRuleId,
+  shouldSendOilReminder
 } from "../js/utils/oil-reminder.js";
 
 function oilLog(loggedAt, odometerKm = 1000, extra = {}) {
@@ -97,6 +100,115 @@ test("title-based oil logs are detected even without the oil_change category", (
   assert.equal(reminder.status, "due-soon");
 });
 
+test("gear oil changes never reset the engine oil schedule", () => {
+  assert.equal(
+    isOilChangeLog(/** @type {any} */ ({ category: "oil_change", title: "Ganti Oli Gardan" })),
+    false
+  );
+  assert.equal(
+    isOilChangeLog(/** @type {any} */ ({ category: "other", title: "Oli Transmisi" })),
+    false
+  );
+  assert.equal(
+    isOilChangeLog(/** @type {any} */ ({ category: "oil_change", title: "Ganti Oli Mesin" })),
+    true
+  );
+
+  const reminder = resolveOilChangeReminder({
+    maintenanceLogs: [
+      oilLog("2026-11-01", 10000),
+      oilLog("2026-12-20", 12500, { category: "oil_change", title: "Ganti Oli Gardan" })
+    ],
+    todayIso: "2026-12-21"
+  });
+
+  assert.equal(reminder.lastChangeDate, "2026-11-01");
+  assert.equal(reminder.dueDate, "2026-12-01");
+  assert.equal(reminder.status, "overdue");
+});
+
+test("stages escalate from H-3 to H-1 to due day to overdue", () => {
+  const logs = [oilLog("2026-12-01", 12000)];
+
+  const stageAt = (todayIso) =>
+    resolveOilChangeReminder({ maintenanceLogs: logs, todayIso }).stage;
+
+  assert.equal(stageAt("2026-12-28"), null);
+  assert.equal(stageAt("2026-12-29"), "h3");
+  assert.equal(stageAt("2026-12-30"), "h3");
+  assert.equal(stageAt("2026-12-31"), "h1");
+  assert.equal(stageAt("2027-01-01"), "due");
+  assert.equal(stageAt("2027-01-02"), "overdue");
+});
+
+test("shouldSendOilReminder dedupes per stage and repeats overdue after the window", () => {
+  assert.equal(shouldSendOilReminder({ stage: null, daysUntilDue: 10 }), false);
+  assert.equal(
+    shouldSendOilReminder({ stage: "h3", daysUntilDue: 3, lastSentStage: "h3" }),
+    false
+  );
+  assert.equal(
+    shouldSendOilReminder({ stage: "h1", daysUntilDue: 1, lastSentStage: "h3" }),
+    true
+  );
+  assert.equal(
+    shouldSendOilReminder({ stage: "due", daysUntilDue: 0, lastSentStage: "h1" }),
+    true
+  );
+
+  assert.equal(
+    shouldSendOilReminder({
+      stage: "overdue",
+      daysUntilDue: -1,
+      lastSentStage: "overdue",
+      lastSentAtIso: "2027-01-03T01:00:00+00:00",
+      todayIso: "2027-01-04",
+      repeatDays: 3
+    }),
+    false
+  );
+  assert.equal(
+    shouldSendOilReminder({
+      stage: "overdue",
+      daysUntilDue: -5,
+      lastSentStage: "overdue",
+      lastSentAtIso: "2027-01-03T01:00:00+00:00",
+      todayIso: "2027-01-06",
+      repeatDays: 3
+    }),
+    true
+  );
+});
+
+test("progress tracks elapsed days across the interval", () => {
+  const logs = [oilLog("2026-12-01", 12000)];
+
+  const mid = resolveOilChangeReminder({ maintenanceLogs: logs, todayIso: "2026-12-16" });
+  assert.equal(mid.intervalDays, 31);
+  assert.equal(mid.elapsedDays, 15);
+  assert.equal(mid.progressPct, 48);
+
+  const overdue = resolveOilChangeReminder({ maintenanceLogs: logs, todayIso: "2027-01-10" });
+  assert.equal(overdue.progressPct, 100);
+});
+
+test("resolveOilRuleId finds the engine oil component rule", () => {
+  assert.equal(
+    resolveOilRuleId(
+      /** @type {any} */ ([
+        { id: "r1", category_name: "V-Belt CVT" },
+        { id: "r2", category_name: "Oli Mesin (Engine Oil)" }
+      ])
+    ),
+    "r2"
+  );
+  assert.equal(
+    resolveOilRuleId(/** @type {any} */ ([{ id: "r1", category_name: "Busi" }])),
+    ""
+  );
+  assert.equal(resolveOilRuleId([]), "");
+});
+
 test("missing oil history returns a no-history reminder", () => {
   const reminder = resolveOilChangeReminder({
     maintenanceLogs: [oilLog("2026-12-01", 12000, { category: "tires", title: "Ganti Ban" })],
@@ -108,7 +220,7 @@ test("missing oil history returns a no-history reminder", () => {
   assert.equal(reminder.shouldNotify, false);
 });
 
-test("reminder message includes schedule, H-3 date and vehicle identity", () => {
+test("reminder message includes schedule, H-3 status and vehicle identity", () => {
   const reminder = resolveOilChangeReminder({
     maintenanceLogs: [oilLog("2026-12-01", 12000)],
     todayIso: "2026-12-29"
@@ -124,7 +236,25 @@ test("reminder message includes schedule, H-3 date and vehicle identity", () => 
   assert.match(message, /Oli terakhir diganti: 01 Des 2026/);
   assert.match(message, /Jadwal ganti berikutnya: 01 Jan 2027/);
   assert.match(message, /Status: H-3/);
-  assert.match(message, /Jadwal pengingat H-3: 29 Des 2026/);
+  assert.match(message, /Odometer saat ganti terakhir: 12\.000 km/);
+});
+
+test("reminder message adapts its headline to the escalation stage", () => {
+  const logs = [oilLog("2026-12-01", 12000)];
+  const vehicle = { id: "v1", name: "Vario 110", plate_number: "B 1234 XYZ" };
+
+  const at = (todayIso) =>
+    buildOilReminderMessage({
+      vehicle,
+      reminder: resolveOilChangeReminder({ maintenanceLogs: logs, todayIso })
+    });
+
+  assert.match(at("2026-12-31"), /Status: jatuh tempo BESOK/);
+  assert.match(at("2027-01-01"), /Jadwal Ganti Oli Mesin HARI INI/);
+  assert.match(at("2027-01-01"), /Status: jatuh tempo HARI INI/);
+  assert.match(at("2027-01-04"), /Oli Mesin TERLAMBAT Diganti/);
+  assert.match(at("2027-01-04"), /Status: TERLAMBAT 3 hari/);
+  assert.match(at("2027-01-04"), /Segera ganti oli mesin/);
 });
 
 test("WhatsApp numbers are normalized and wa.me links are built", () => {
