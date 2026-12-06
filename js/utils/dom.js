@@ -224,7 +224,12 @@ export function consumeUrlAuthError() {
     return "Tautan verifikasi atau reset kata sandi sudah kedaluwarsa atau telah digunakan.";
   }
   if (errorDesc) {
-    return decodeURIComponent(errorDesc.replace(/\+/g, " "));
+    const normalized = errorDesc.replace(/\+/g, " ");
+    try {
+      return decodeURIComponent(normalized);
+    } catch {
+      return normalized;
+    }
   }
   return null;
 }

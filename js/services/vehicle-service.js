@@ -141,6 +141,13 @@ export async function createFuelLog(payload) {
       ? Number(payload.liters)
       : calculateLitersFromCost(totalCost, pricePerLiter);
 
+  if (!(computedLiters > 0)) {
+    throw new Error("Jumlah liter tidak valid. Isi liter atau harga per liter.");
+  }
+  // price_per_liter is NOT NULL in the schema, so derive it when not supplied.
+  const effectivePricePerLiter =
+    pricePerLiter > 0 ? pricePerLiter : Number((totalCost / computedLiters).toFixed(2));
+
   const row = {
     user_id: userId,
     vehicle_id: payload.vehicle_id,
@@ -148,7 +155,7 @@ export async function createFuelLog(payload) {
     odometer_km: Number(payload.odometer_km) || 0,
     liters: computedLiters,
     total_cost: totalCost,
-    price_per_liter: pricePerLiter > 0 ? pricePerLiter : null,
+    price_per_liter: effectivePricePerLiter,
     fuel_brand: payload.fuel_brand || "Pertamax",
     station_name: sanitizeOptionalText(payload.station_name),
     is_full_tank: Boolean(payload.is_full_tank),
