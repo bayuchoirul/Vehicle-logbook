@@ -27,9 +27,11 @@ import {
   summarizeRuleServiceReminders
 } from "../utils/service-reminders.js";
 import {
-  buildRulesTableRows,
-  renderOilReminderRow,
-  renderReminderRow
+  buildRuleGroupCards,
+  computeHealthScore,
+  renderHealthRing,
+  renderOilReminderCard,
+  renderReminderCard
 } from "./components/rules-view.js";
 
 const state = {
@@ -50,60 +52,26 @@ function getActiveVehicle() {
   return state.vehicles.find((v) => v.id === state.activeVehicleId) || null;
 }
 
-function renderBadgeFilterOptions() {
-  const select = /** @type {HTMLSelectElement | null} */ (qs("#components-badge-filter"));
-  if (!select) return;
-
-  const vehicle = getActiveVehicle();
-  const profileRules = filterRulesByVehicleType(state.componentRules, vehicle, "AUTO");
-  const badges = [...new Set(profileRules.map((rule) => rule.badge_label))];
-  const nextFilter =
-    state.selectedBadgeFilter !== "ALL" && !badges.includes(state.selectedBadgeFilter)
-      ? "ALL"
-      : state.selectedBadgeFilter;
-  state.selectedBadgeFilter = nextFilter;
-
-  select.innerHTML = [
-    `<option value="ALL">Semua Grup (${profileRules.length})</option>`,
-    ...badges.map((badge) => {
-      const label = BADGE_LABELS_ID[badge] || badge;
-      const selected = nextFilter === badge ? "selected" : "";
-      return `<option value="${escapeHtml(badge)}" ${selected}>${escapeHtml(label)}</option>`;
-    })
-  ].join("");
-}
-
-function renderRulesTable() {
-  const body = qs("#rules-table-body");
-  const countBadge = qs("#rules-count");
-  const subtitleEl = qs("#rules-subtitle");
-  if (!body) return;
-
-  const vehicle = getActiveVehicle();
-  const profileRules = filterRulesByVehicleType(state.componentRules, vehicle, "AUTO");
-  const filtered =
-    state.selectedBadgeFilter === "ALL"
-      ? profileRules
-      : profileRules.filter((rule) => rule.badge_label === state.selectedBadgeFilter);
-
-  if (countBadge) countBadge.textContent = `${filtered.length} aturan`;
-  if (subtitleEl) {
-    subtitleEl.innerHTML = `Jenis: <strong class="text-slate-700">${escapeHtml(
-      resolveRuleTypeLabel(vehicle, "AUTO")
-    )}</strong> • Sumber: tabel <code>vehicle_component_rules</code>`;
-  }
-
-  body.innerHTML = buildRulesTableRows(filtered);
-}
-
-function renderReminders() {
-  const container = qs("#service-reminders-list");
-  const countBadge = qs("#reminders-count");
-  const subtitleEl = qs("#reminders-subtitle");
-  if (!container) return;
-
+/**
+ * Computes every derived value once per render so the DOM writers stay dumb.
+ *
+ * @returns {{
+ *   vehicle: import("../types.js").Vehicle | null,
+ *   profileRules: import("../types.js").VehicleComponentRule[],
+ *   rows: import("../types.js").RuleServiceReminder[],
+ *   filteredRows: import("../types.js").RuleServiceReminder[],
+ *   filteredRules: import("../types.js").VehicleComponentRule[],
+ *   counts: ReturnType<typeof countReminderStatuses>,
+ *   healthScore: number,
+ *   currentOdometer: number,
+ *   typeLabel: string
+ * }}
+ */
+function buildViewModel() {
   const vehicle = getActiveVehicle();
   const todayIso = getLocalTodayIso();
+  const profileRules = filterRulesByVehicleType(state.componentRules, vehicle, "AUTO");
+
   const telemetry = summarizeVehicleTelemetry(
     vehicle,
     state.fuelLogs,
@@ -112,7 +80,7 @@ function renderReminders() {
   );
 
   const rows = summarizeRuleServiceReminders({
-    rules: state.componentRules,
+    rules: profileRules,
     maintenanceLogs: state.maintenanceLogs,
     fuelLogs: state.fuelLogs,
     vehicle,
@@ -122,52 +90,155 @@ function renderReminders() {
     filterMode: "AUTO"
   });
 
-  const filtered =
-    state.selectedBadgeFilter === "ALL"
-      ? rows
-      : rows.filter((row) => row.badgeLabel === state.selectedBadgeFilter);
+  const badge = state.selectedBadgeFilter;
+  const filteredRows = badge === "ALL" ? rows : rows.filter((row) => row.badgeLabel === badge);
+  const filteredRules =
+    badge === "ALL" ? profileRules : profileRules.filter((rule) => rule.badge_label === badge);
 
-  const counts = countReminderStatuses(rows);
-  const setText = (selector, value) => {
-    const el = qs(selector);
-    if (el) el.textContent = String(value);
+  return {
+    vehicle,
+    profileRules,
+    rows,
+    filteredRows,
+    filteredRules,
+    counts: countReminderStatuses(rows),
+    healthScore: computeHealthScore(rows),
+    currentOdometer: telemetry.currentOdometer,
+    typeLabel: resolveRuleTypeLabel(vehicle, "AUTO")
   };
-  setText("#summary-overdue", counts.overdue);
-  setText("#summary-due-soon", counts.dueSoon);
-  setText("#summary-scheduled", counts.scheduled);
-  setText("#summary-no-history", counts.noHistory);
+}
 
-  if (countBadge) countBadge.textContent = `${filtered.length} komponen`;
-  if (subtitleEl) {
-    subtitleEl.innerHTML = `Odometer: <strong class="text-slate-700 tabular-nums">${formatNumber(
-      telemetry.currentOdometer,
+/**
+ * @param {string} selector
+ * @param {string} value
+ */
+function setText(selector, value) {
+  const el = qs(selector);
+  if (el) el.textContent = value;
+}
+
+/**
+ * @param {string} selector
+ * @param {string} html
+ */
+function setHtml(selector, html) {
+  const el = qs(selector);
+  if (el) el.innerHTML = html;
+}
+
+/**
+ * @param {import("../types.js").VehicleComponentRule[]} profileRules
+ */
+function renderBadgeFilterOptions(profileRules) {
+  const select = /** @type {HTMLSelectElement | null} */ (qs("#components-badge-filter"));
+  if (!select) return;
+
+  const badges = [...new Set(profileRules.map((rule) => rule.badge_label))];
+  if (state.selectedBadgeFilter !== "ALL" && !badges.includes(state.selectedBadgeFilter)) {
+    state.selectedBadgeFilter = "ALL";
+  }
+
+  select.innerHTML = [
+    `<option value="ALL">Semua Grup (${profileRules.length})</option>`,
+    ...badges.map((badge) => {
+      const label = BADGE_LABELS_ID[badge] || badge;
+      const selected = state.selectedBadgeFilter === badge ? "selected" : "";
+      return `<option value="${escapeHtml(badge)}" ${selected}>${escapeHtml(label)}</option>`;
+    })
+  ].join("");
+}
+
+/**
+ * @param {ReturnType<typeof buildViewModel>} model
+ */
+function renderHero(model) {
+  const { vehicle, healthScore, currentOdometer, typeLabel, counts } = model;
+
+  setText("#hero-vehicle-name", vehicle?.name || "—");
+  setText("#hero-plate", vehicle?.plate_number || "Tanpa nomor polisi");
+  setText("#hero-type", typeLabel);
+  setText("#hero-odometer", `${formatNumber(currentOdometer, 0)} km`);
+
+  setHtml("#hero-health-ring", renderHealthRing(healthScore));
+
+  const label =
+    healthScore >= 90
+      ? "Sangat Baik"
+      : healthScore >= 70
+        ? "Cukup Baik"
+        : healthScore >= 40
+          ? "Perlu Perhatian"
+          : "Kritis";
+  setText("#hero-health-label", label);
+
+  const attention = counts.overdue + counts.dueSoon;
+  setText(
+    "#hero-health-sub",
+    attention === 0 ? "Semua komponen aman" : `${attention} komponen perlu perhatian`
+  );
+}
+
+/**
+ * @param {ReturnType<typeof buildViewModel>} model
+ */
+function renderSummary(model) {
+  const { counts } = model;
+  setText("#summary-overdue", String(counts.overdue));
+  setText("#summary-due-soon", String(counts.dueSoon));
+  setText("#summary-scheduled", String(counts.scheduled));
+  setText("#summary-no-history", String(counts.noHistory));
+}
+
+/**
+ * @param {ReturnType<typeof buildViewModel>} model
+ */
+function renderReminders(model) {
+  const { vehicle, filteredRows, currentOdometer, typeLabel } = model;
+
+  setText("#reminders-count", `${filteredRows.length} komponen`);
+  setHtml(
+    "#reminders-subtitle",
+    `Odometer: <strong class="text-slate-700 tabular-nums">${formatNumber(
+      currentOdometer,
       0
-    )} km</strong> • ${escapeHtml(resolveRuleTypeLabel(vehicle, "AUTO"))} • Diurutkan dari yang paling mendesak`;
-  }
+    )} km</strong> • ${escapeHtml(typeLabel)} • Diurutkan dari yang paling mendesak`
+  );
 
-  const oilHtml = renderOilReminderRow(vehicle, state.maintenanceLogs, todayIso);
-  const rowsHtml = filtered.map(renderReminderRow).join("");
+  const oilHtml = renderOilReminderCard(vehicle, state.maintenanceLogs);
+  const rowsHtml = filteredRows.map(renderReminderCard).join("");
 
-  if (!oilHtml && !rowsHtml) {
-    container.innerHTML = `<p class="text-sm text-slate-500">Belum ada komponen untuk kendaraan ini.</p>`;
-    return;
-  }
+  setHtml(
+    "#service-reminders-list",
+    oilHtml + rowsHtml ||
+      `<p class="text-sm text-slate-500">Belum ada komponen untuk kendaraan ini.</p>`
+  );
+}
 
-  container.innerHTML = oilHtml + rowsHtml;
+/**
+ * @param {ReturnType<typeof buildViewModel>} model
+ */
+function renderRules(model) {
+  const { filteredRules, typeLabel } = model;
+
+  setText("#rules-count", `${filteredRules.length} aturan`);
+  setHtml(
+    "#rules-subtitle",
+    `Jenis: <strong class="text-slate-700">${escapeHtml(
+      typeLabel
+    )}</strong> • Sumber: tabel <code>vehicle_component_rules</code>`
+  );
+  setHtml("#rules-group-grid", buildRuleGroupCards(filteredRules, BADGE_LABELS_ID));
 }
 
 function renderPage() {
-  const vehicle = getActiveVehicle();
   const select = /** @type {HTMLSelectElement | null} */ (qs("#components-vehicle-selector"));
   const emptyBanner = qs("#components-empty-banner");
   const main = qs("#components-main");
-  const metaBadge = qs("#components-meta-badge");
 
   if (!state.vehicles.length) {
     populateVehicleSelect(select, [], "");
     emptyBanner?.classList.remove("hidden");
     main?.classList.add("hidden");
-    if (metaBadge) metaBadge.textContent = "0 Kendaraan";
     return;
   }
 
@@ -175,16 +246,12 @@ function renderPage() {
   main?.classList.remove("hidden");
   populateVehicleSelect(select, state.vehicles, state.activeVehicleId);
 
-  if (metaBadge && vehicle) {
-    const motorType = getVehicleMotorType(vehicle);
-    metaBadge.textContent = `${motorType === "bebek" ? "Bebek" : "Matic"} • ${
-      vehicle.plate_number || "Tanpa nomor polisi"
-    }`;
-  }
-
-  renderBadgeFilterOptions();
-  renderReminders();
-  renderRulesTable();
+  const model = buildViewModel();
+  renderBadgeFilterOptions(model.profileRules);
+  renderHero(model);
+  renderSummary(model);
+  renderReminders(model);
+  renderRules(model);
 }
 
 async function loadActiveVehicleData() {
@@ -229,8 +296,7 @@ function bindEvents() {
   qs("#components-badge-filter")?.addEventListener("change", (event) => {
     const select = /** @type {HTMLSelectElement} */ (event.target);
     state.selectedBadgeFilter = select.value || "ALL";
-    renderReminders();
-    renderRulesTable();
+    renderPage();
   });
 }
 

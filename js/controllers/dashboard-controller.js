@@ -7,11 +7,7 @@ import {
   listVehicles,
   updateVehicle
 } from "../services/vehicle-service.js";
-import {
-  filterRulesByVehicleType,
-  getVehicleMotorType,
-  inferMotorType
-} from "../utils/component-rules.js";
+import { getVehicleMotorType, inferMotorType } from "../utils/component-rules.js";
 import { getLocalTodayIso } from "../utils/date.js";
 import {
   bindModalDismissHandlers,
@@ -21,19 +17,13 @@ import {
   renderUserRoleBadge,
   resolveInitialVehicleId,
   saveActiveVehicleId,
-  setInputValue,
   showToast
 } from "../utils/dom.js";
 import {
   formatLiters,
   resolveDefaultReportMonth,
-  summarizeTaxReminders,
-  summarizeVehicleTelemetry
+  summarizeTaxReminders
 } from "../utils/metrics.js";
-import {
-  renderComponentBadgeFilter,
-  renderComponentRulesSection
-} from "./dashboard/component-rules-view.js";
 import { registerDashboardModals, updateFuelLitersPreview } from "./dashboard/modals.js";
 import {
   registerMonthlyReportControls,
@@ -51,8 +41,6 @@ const state = {
   fuelPrices: [],
   /** @type {import("../types.js").VehicleComponentRule[]} */
   componentRules: [],
-  selectedVehicleTypeFilter: "AUTO",
-  selectedBadgeFilter: "ALL",
   selectedReportMonth: "",
   /** @type {import("../types.js").FuelLog[]} */
   fuelLogs: [],
@@ -79,24 +67,12 @@ function applyAdminAccessUI() {
     "#btn-open-vehicle-modal",
     "#btn-empty-add-vehicle",
     "#btn-open-fuel-modal",
-    "#btn-open-maint-modal",
-    "#component-vehicle-type-filter"
+    "#btn-open-maint-modal"
   ];
 
   for (const selector of adminControlSelectors) {
     const el = qs(selector);
     if (el) el.classList.toggle("hidden", !state.isAdmin);
-  }
-
-  const typeFilterEl = /** @type {HTMLSelectElement | null} */ (
-    qs("#component-vehicle-type-filter")
-  );
-  if (typeFilterEl) {
-    typeFilterEl.disabled = !state.isAdmin;
-    if (!state.isAdmin) {
-      typeFilterEl.value = "AUTO";
-      state.selectedVehicleTypeFilter = "AUTO";
-    }
   }
 }
 
@@ -135,41 +111,11 @@ function renderVehicleSelector() {
 }
 
 function renderDashboard() {
-  const { selectedBadgeFilter } = renderDashboardView({
+  renderDashboardView({
     vehicle: getActiveVehicle(),
     fuelLogs: state.fuelLogs,
     maintenanceLogs: state.maintenanceLogs,
-    componentRules: state.componentRules,
-    isAdmin: state.isAdmin,
-    selectedVehicleTypeFilter: state.selectedVehicleTypeFilter,
-    selectedBadgeFilter: state.selectedBadgeFilter
-  });
-
-  state.selectedBadgeFilter = selectedBadgeFilter;
-}
-
-function renderComponentRules() {
-  const vehicle = getActiveVehicle();
-  const telemetry = summarizeVehicleTelemetry(
-    vehicle,
-    state.fuelLogs,
-    state.maintenanceLogs,
-    getLocalTodayIso()
-  );
-  const filterMode = state.isAdmin ? state.selectedVehicleTypeFilter : "AUTO";
-  const profileRules = filterRulesByVehicleType(state.componentRules, vehicle, filterMode);
-
-  state.selectedBadgeFilter = renderComponentBadgeFilter(profileRules, state.selectedBadgeFilter);
-
-  renderComponentRulesSection({
-    vehicle,
-    fuelLogs: state.fuelLogs,
-    maintenanceLogs: state.maintenanceLogs,
-    componentRules: state.componentRules,
-    currentOdometer: telemetry.currentOdometer,
-    isAdmin: state.isAdmin,
-    selectedVehicleTypeFilter: state.selectedVehicleTypeFilter,
-    selectedBadgeFilter: state.selectedBadgeFilter
+    isAdmin: state.isAdmin
   });
 }
 
@@ -248,22 +194,17 @@ async function loadActiveVehicleData({ loggedAt } = {}) {
 function bindDashboardEvents() {
   bindModalDismissHandlers();
 
-  const { openFuelModal, openMaintModalWithRule, openPayTaxModal } = registerDashboardModals({
+  const { openFuelModal, openPayTaxModal } = registerDashboardModals({
     state,
     getActiveVehicle,
     ensureAdminOrToast,
     onVehicleCreated: async (created) => {
       state.vehicles.push(created);
       state.activeVehicleId = created.id;
-      state.selectedVehicleTypeFilter = "AUTO";
-      state.selectedBadgeFilter = "ALL";
-      setInputValue("#component-vehicle-type-filter", "AUTO");
       renderVehicleSelector();
       await loadActiveVehicleData();
     },
     onVehicleUpdated: () => {
-      state.selectedVehicleTypeFilter = "AUTO";
-      setInputValue("#component-vehicle-type-filter", "AUTO");
       renderVehicleSelector();
       renderDashboard();
     },
@@ -301,38 +242,9 @@ function bindDashboardEvents() {
   qs("#vehicle-selector")?.addEventListener("change", async (event) => {
     const select = /** @type {HTMLSelectElement} */ (event.target);
     state.activeVehicleId = select.value;
-    state.selectedVehicleTypeFilter = "AUTO";
-    state.selectedBadgeFilter = "ALL";
     state.selectedReportMonth = "";
-    setInputValue("#component-vehicle-type-filter", "AUTO");
     renderVehicleSelector();
     await loadActiveVehicleData();
-  });
-
-  qs("#component-vehicle-type-filter")?.addEventListener("change", (event) => {
-    const select = /** @type {HTMLSelectElement} */ (event.target);
-    if (!state.isAdmin) {
-      select.value = "AUTO";
-      state.selectedVehicleTypeFilter = "AUTO";
-      return;
-    }
-    state.selectedVehicleTypeFilter = select.value || "AUTO";
-    state.selectedBadgeFilter = "ALL";
-    renderComponentRules();
-  });
-
-  qs("#component-badge-filter")?.addEventListener("change", (event) => {
-    const select = /** @type {HTMLSelectElement} */ (event.target);
-    state.selectedBadgeFilter = select.value || "ALL";
-    renderComponentRules();
-  });
-
-  qs("#component-rules-grid")?.addEventListener("click", (event) => {
-    const target = /** @type {HTMLElement} */ (event.target);
-    const btn = target.closest("[data-log-rule-id]");
-    if (!btn) return;
-    const ruleId = btn.getAttribute("data-log-rule-id") || "";
-    openMaintModalWithRule(ruleId);
   });
 
   qs("#add-vehicle-name")?.addEventListener("input", (event) => {
@@ -430,7 +342,7 @@ async function initDashboard() {
         return [];
       }),
       listVehicleComponentRules().catch(() => {
-        showToast("Katalog komponen gagal dimuat. Matriks keausan dinonaktifkan.", "info");
+        showToast("Katalog komponen gagal dimuat. Pilihan kategori servis dibatasi.", "info");
         return [];
       })
     ]);

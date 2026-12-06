@@ -49,11 +49,14 @@ vehicle-logbook/
 │   ├── types.js                   # JSDoc typedefs untuk checkJs
 │   ├── controllers/
 │   │   ├── dashboard/
-│   │   │   ├── component-rules-view.js  # Tampilan evaluasi keausan komponen
 │   │   │   ├── modals.js          # Handler modal & form dashboard
 │   │   │   ├── monthly-report.js  # Laporan bulanan BBM & servis
 │   │   │   ├── nearby-stations.js # Kartu pencarian SPBU terdekat
-│   │   │   └── renderers.js       # Renderer KPI, grafik & matriks komponen
+│   │   │   └── renderers.js       # Renderer KPI, grafik & pengingat
+│   │   ├── components/
+│   │   │   └── rules-view.js      # Kartu pengingat servis & grup aturan komponen
+│   │   ├── shared/
+│   │   │   └── oil-reminder-view.js  # Kartu pengingat oli H-3 (dipakai dashboard & komponen)
 │   │   ├── dashboard-controller.js
 │   │   ├── components-controller.js   # Halaman aturan komponen & pengingat dari riwayat log
 │   │   ├── login-controller.js

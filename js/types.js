@@ -230,6 +230,7 @@
  * @property {number | null} remainingKm
  * @property {string} nextDueDate
  * @property {number | null} remainingDays
+ * @property {number} peakWearPct
  * @property {ServiceReminderStatus} status
  * @property {number} severityRank
  */
@@ -270,8 +271,6 @@
  * @property {string} activeVehicleId
  * @property {FuelPriceOption[]} fuelPrices
  * @property {VehicleComponentRule[]} componentRules
- * @property {string} selectedVehicleTypeFilter
- * @property {string} selectedBadgeFilter
  * @property {FuelLog[]} fuelLogs
  * @property {MaintenanceLog[]} maintenanceLogs
  */

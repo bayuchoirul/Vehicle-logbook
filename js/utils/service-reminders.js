@@ -29,6 +29,7 @@ export const SERVICE_REMINDER_DAY_THRESHOLD = 30;
  * @property {number | null} remainingKm
  * @property {string} nextDueDate
  * @property {number | null} remainingDays
+ * @property {number} peakWearPct
  * @property {ServiceReminderStatus} status
  * @property {number} severityRank
  */
@@ -139,6 +140,7 @@ export function summarizeRuleServiceReminders({
       remainingKm,
       nextDueDate: item.hasTimeIndicator ? item.targetDate : "",
       remainingDays,
+      peakWearPct: item.peakWearPct,
       status,
       severityRank: statusRank(status)
     };

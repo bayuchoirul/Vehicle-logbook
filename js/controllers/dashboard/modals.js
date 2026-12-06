@@ -240,8 +240,7 @@ export function registerDashboardModals({
       getLocalTodayIso()
     );
 
-    const filterMode = state.isAdmin ? state.selectedVehicleTypeFilter : "AUTO";
-    const applicableRules = filterRulesByVehicleType(state.componentRules, active, filterMode);
+    const applicableRules = filterRulesByVehicleType(state.componentRules, active, "AUTO");
     renderMaintCategoryOptions(applicableRules, preselectedRuleId);
 
     const lastMaint = state.maintenanceLogs[0];
