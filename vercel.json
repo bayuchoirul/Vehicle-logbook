@@ -9,6 +9,7 @@
   "rewrites": [
     { "source": "/login", "destination": "/login.html" },
     { "source": "/logs", "destination": "/logs.html" },
+    { "source": "/components", "destination": "/components.html" },
     { "source": "/favicon.ico", "destination": "/favicon.svg" }
   ],
   "headers": [

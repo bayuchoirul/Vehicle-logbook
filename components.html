@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="id" class="h-full bg-slate-50">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0284c7" />
+  <title>Aturan &amp; Komponen — Vehicle Logbook</title>
+  <link rel="manifest" href="./manifest.webmanifest" crossorigin="use-credentials" />
+  <link rel="stylesheet" href="./css/output.css" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+</head>
+<body class="min-h-full overflow-x-clip bg-slate-50 text-slate-900 antialiased">
+  <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
+      <div class="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+        <a href="./index.html" class="shrink-0 text-sm font-bold tracking-tight text-slate-900 sm:text-base">
+          Vehicle Logbook
+        </a>
+        <nav class="flex items-center gap-1 rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+          <a href="./index.html" class="rounded-lg px-2.5 py-1.5 text-slate-600 hover:text-slate-900 sm:px-3">
+            Dashboard
+          </a>
+          <a href="./logs.html" class="rounded-lg px-2.5 py-1.5 text-slate-600 hover:text-slate-900 sm:px-3">
+            Riwayat Log
+          </a>
+          <a href="./components.html" class="rounded-lg bg-white px-2.5 py-1.5 text-slate-900 shadow-xs sm:px-3">
+            Aturan &amp; Komponen
+          </a>
+        </nav>
+      </div>
+
+      <div class="flex shrink-0 items-center gap-2">
+        <span id="user-email" class="hidden max-w-[220px] truncate text-xs text-slate-500 md:inline"></span>
+        <button
+          type="button"
+          id="btn-signout"
+          class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+        >
+          Keluar
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto w-full max-w-6xl space-y-4 px-3.5 py-4 sm:space-y-6 sm:px-6 sm:py-6">
+    <!-- Vehicle & Filter Bar -->
+    <section class="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-4 lg:flex-row lg:items-center lg:justify-between">
+      <div class="flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+        <select
+          id="components-vehicle-selector"
+          aria-label="Pilih kendaraan"
+          class="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:border-sky-500 focus:outline-none sm:w-auto sm:max-w-xs"
+        >
+          <option value="">Memuat kendaraan...</option>
+        </select>
+
+        <span
+          id="components-meta-badge"
+          class="inline-flex w-fit max-w-full items-center rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700 break-words"
+        >
+          —
+        </span>
+      </div>
+
+      <div class="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:shrink-0 sm:items-center">
+        <select
+          id="components-badge-filter"
+          aria-label="Filter grup komponen"
+          class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-sky-500 focus:outline-none sm:w-auto"
+        >
+          <option value="ALL">Semua Grup</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Empty State -->
+    <section
+      id="components-empty-banner"
+      class="hidden rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center sm:p-10"
+    >
+      <h2 class="text-base font-bold text-slate-900 sm:text-lg">Belum Ada Kendaraan Terdaftar</h2>
+      <p class="mx-auto mt-1 max-w-md text-xs text-slate-600 sm:text-sm">
+        Tambahkan kendaraan di Dashboard untuk melihat aturan komponen dan pengingat servis dari riwayat log.
+      </p>
+      <a
+        href="./index.html"
+        class="mt-4 inline-block w-full rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-700 sm:w-auto"
+      >
+        Buka Dashboard
+      </a>
+    </section>
+
+    <div id="components-main" class="space-y-4 sm:space-y-6">
+      <!-- Reminder Summary -->
+      <section class="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+        <div class="min-w-0 rounded-2xl border border-rose-200 bg-rose-50/60 p-4 shadow-xs">
+          <p class="text-xs font-medium text-rose-700">Terlambat</p>
+          <p id="summary-overdue" class="mt-1 text-xl font-bold text-rose-700 tabular-nums sm:text-2xl">0</p>
+          <p class="mt-1 text-[11px] text-rose-600/80">Komponen lewat jadwal</p>
+        </div>
+        <div class="min-w-0 rounded-2xl border border-amber-200 bg-amber-50/60 p-4 shadow-xs">
+          <p class="text-xs font-medium text-amber-800">Segera Servis</p>
+          <p id="summary-due-soon" class="mt-1 text-xl font-bold text-amber-700 tabular-nums sm:text-2xl">0</p>
+          <p class="mt-1 text-[11px] text-amber-700/80">≤ 500 km atau ≤ 30 hari</p>
+        </div>
+        <div class="min-w-0 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 shadow-xs">
+          <p class="text-xs font-medium text-emerald-800">Terjadwal</p>
+          <p id="summary-scheduled" class="mt-1 text-xl font-bold text-emerald-700 tabular-nums sm:text-2xl">0</p>
+          <p class="mt-1 text-[11px] text-emerald-700/80">Masih dalam batas aman</p>
+        </div>
+        <div class="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+          <p class="text-xs font-medium text-slate-500">Tanpa Riwayat</p>
+          <p id="summary-no-history" class="mt-1 text-xl font-bold text-slate-700 tabular-nums sm:text-2xl">0</p>
+          <p class="mt-1 text-[11px] text-slate-500">Belum pernah dicatat</p>
+        </div>
+      </section>
+
+      <!-- Service Reminders from Log History -->
+      <section class="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Pengingat Servis dari Riwayat Log</h2>
+            <p id="reminders-subtitle" class="text-xs text-slate-500">
+              Dihitung dari catatan servis terakhir tiap komponen
+            </p>
+          </div>
+          <span id="reminders-count" class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 tabular-nums">
+            0 komponen
+          </span>
+        </div>
+        <div id="service-reminders-list" class="mt-3 space-y-2.5"></div>
+      </section>
+
+      <!-- Component Rules -->
+      <section class="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Aturan &amp; Internal Komponen</h2>
+            <p id="rules-subtitle" class="text-xs text-slate-500">
+              Interval, ambang peringatan, dan deskripsi tiap komponen
+            </p>
+          </div>
+          <span id="rules-count" class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 tabular-nums">
+            0 aturan
+          </span>
+        </div>
+
+        <div class="mt-3 overflow-x-auto">
+          <table class="w-full min-w-[720px] border-collapse text-left text-xs">
+            <thead>
+              <tr class="border-b border-slate-200 text-[11px] uppercase tracking-wide text-slate-500">
+                <th class="px-2 py-2 font-semibold">Komponen</th>
+                <th class="px-2 py-2 font-semibold">Grup</th>
+                <th class="px-2 py-2 font-semibold">Jenis</th>
+                <th class="px-2 py-2 text-right font-semibold">Interval KM</th>
+                <th class="px-2 py-2 text-right font-semibold">Interval Bulan</th>
+                <th class="px-2 py-2 text-right font-semibold">Warn</th>
+                <th class="px-2 py-2 text-right font-semibold">Crit</th>
+              </tr>
+            </thead>
+            <tbody id="rules-table-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script type="module" src="./js/controllers/components-controller.js"></script>
+</body>
+</html>

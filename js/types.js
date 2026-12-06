@@ -211,6 +211,30 @@
  */
 
 /**
+ * @typedef {"overdue" | "due-soon" | "scheduled" | "no-history"} ServiceReminderStatus
+ */
+
+/**
+ * @typedef {Object} RuleServiceReminder
+ * @property {string} ruleId
+ * @property {string} categoryName
+ * @property {string} badgeLabel
+ * @property {string} vehicleType
+ * @property {string} description
+ * @property {number} maxKm
+ * @property {number} maxMonths
+ * @property {boolean} hasServiceHistory
+ * @property {string} lastServiceDate
+ * @property {number} lastServiceOdo
+ * @property {number | null} nextDueKm
+ * @property {number | null} remainingKm
+ * @property {string} nextDueDate
+ * @property {number | null} remainingDays
+ * @property {ServiceReminderStatus} status
+ * @property {number} severityRank
+ */
+
+/**
  * @typedef {Object} GeoCoords
  * @property {number} lat
  * @property {number} lon

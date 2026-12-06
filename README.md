@@ -15,6 +15,7 @@ Aplikasi web pencatat riwayat operasional kendaraan berbasis **Progressive Web A
 * **Autentikasi Pengguna:** Sistem pendaftaran dan masuk (*login*) yang terintegrasi dengan Supabase Auth.
 * **Dashboard Ringkasan (`index.html`):** Pemantauan metrik utama kendaraan (total jarak tempuh, riwayat terkini, dan ringkasan operasional) serta formulir pencatatan cepat.
 * **Riwayat Lengkap & Ekspor CSV (`logs.html`):** Tabel riwayat perjalanan dan catatan kendaraan yang terstruktur dengan fitur unduh laporan ke format `.csv`.
+* **Aturan & Internal Komponen (`components.html`):** Daftar aturan interval KM/bulan, ambang peringatan, dan deskripsi tiap komponen, lengkap dengan pengingat servis yang dihitung dari riwayat log servis terakhir.
 * **Validasi Odometer Otomatis:** Menggunakan *database trigger* di PostgreSQL/Supabase untuk menjaga konsistensi pencatatan angka odometer.
 * **Keamanan Tingkat Baris (RLS):** Isolasi data ketat menggunakan *Row Level Security* Supabase sehingga pengguna hanya dapat mengakses dan mengelola data miliknya sendiri.
 * **Dukungan PWA & Offline Shell:** Dilengkapi `manifest.webmanifest` dan *Service Worker* (`sw.js`) agar aplikasi dapat diinstal di perangkat (*mobile/desktop*) serta tetap memuat kerangka antarmuka saat koneksi terputus.
@@ -54,6 +55,7 @@ vehicle-logbook/
 │   │   │   ├── nearby-stations.js # Kartu pencarian SPBU terdekat
 │   │   │   └── renderers.js       # Renderer KPI, grafik & matriks komponen
 │   │   ├── dashboard-controller.js
+│   │   ├── components-controller.js   # Halaman aturan komponen & pengingat dari riwayat log
 │   │   ├── login-controller.js
 │   │   └── logs-controller.js
 │   ├── services/
@@ -66,6 +68,8 @@ vehicle-logbook/
 │       ├── date.js                # Helper kalender & format tanggal Indonesia
 │       ├── dom.js
 │       ├── metrics.js
+│       ├── oil-reminder.js        # Jadwal oli bulanan + pengingat H-3 WhatsApp
+│       ├── service-reminders.js   # Pengingat servis per komponen dari riwayat log
 │       └── station-finder.js      # Parsing Overpass, jarak & tautan Google Maps
 ├── scripts/
 │   └── build-config.js            # Generator js/config.js dari ENV
@@ -76,9 +80,12 @@ vehicle-logbook/
 │   ├── component-rules.test.js      # Unit test aturan komponen
 │   ├── date.test.js                 # Unit test helper tanggal
 │   ├── metrics.test.js              # Unit test kalkulasi metrik & laporan
+│   ├── oil-reminder.test.js         # Unit test jadwal oli bulanan & H-3
+│   ├── service-reminders.test.js    # Unit test pengingat servis dari riwayat log
 │   └── station-finder.test.js       # Unit test pencarian SPBU
 ├── index.html                     # Dashboard utama
 ├── logs.html                      # Tabel riwayat lengkap + edit/hapus log
+├── components.html                # Aturan & internal komponen + pengingat servis dari riwayat log
 ├── login.html                     # Halaman login & registrasi
 ├── manifest.webmanifest           # Konfigurasi PWA
 ├── sw.js                          # Service Worker offline shell
