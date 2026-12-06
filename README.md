@@ -14,6 +14,7 @@ Aplikasi web pencatat riwayat operasional kendaraan berbasis **Progressive Web A
 
 * **Autentikasi Pengguna:** Sistem pendaftaran dan masuk (*login*) yang terintegrasi dengan Supabase Auth.
 * **Dashboard Ringkasan (`index.html`):** Pemantauan metrik utama kendaraan (total jarak tempuh, riwayat terkini, dan ringkasan operasional) serta formulir pencatatan cepat.
+* **Analisis Konsumsi BBM (`analytics/fuel_consumption.py`):** Mesin analitik Python yang menghitung konsumsi secara rinci dengan metode *full-to-full*: km/L berbobot jarak, L/100 km, biaya per km, tren regresi linear, rekap bulanan, efisiensi per merek BBM, proyeksi jarak per tangki, dan temuan otomatis. Hasilnya tampil di dashboard.
 * **Riwayat Lengkap & Ekspor CSV (`logs.html`):** Tabel riwayat perjalanan dan catatan kendaraan yang terstruktur dengan fitur unduh laporan ke format `.csv`.
 * **Aturan & Internal Komponen (`components.html`):** Daftar aturan interval KM/bulan, ambang peringatan, dan deskripsi tiap komponen, lengkap dengan pengingat servis yang dihitung dari riwayat log servis terakhir.
 * **Validasi Odometer Otomatis:** Menggunakan *database trigger* di PostgreSQL/Supabase untuk menjaga konsistensi pencatatan angka odometer.
@@ -29,7 +30,7 @@ Proyek ini menerapkan pola arsitektur berlapis (*Layered Architecture*) dengan p
 * **Frontend:** HTML5 (*Multi-Page Application*), Vanilla JavaScript (ES Modules), Tailwind CSS v4.
 * **Type Checking Tanpa Build Step Kompleks:** Memanfaatkan `jsconfig.json` (`checkJs`) dan anotasi JSDoc pada `js/types.js` untuk menjaga keamanan tipe data di JavaScript murni.
 * **Backend & Database:** Supabase (PostgreSQL, Auth, Row Level Security, Database Triggers).
-* **Testing:** *Test runner* bawaan Node.js (`node:test`) untuk pengujian unit logika kalkulasi tanpa dependensi eksternal.
+* **Testing:** *Test runner* bawaan Node.js (`node:test`) untuk JavaScript dan `unittest` bawaan Python untuk mesin analitik, keduanya tanpa dependensi eksternal.
 * **Deployment:** Dikonfigurasi untuk Vercel (`vercel.json`) dengan injeksi variabel lingkungan otomatis saat proses *build*.
 
 ---
@@ -39,7 +40,14 @@ Proyek ini menerapkan pola arsitektur berlapis (*Layered Architecture*) dengan p
 ```text
 vehicle-logbook/
 ├── api/
-│   └── nearby-stations.js         # Serverless proxy Overpass/Nominatim untuk pencarian SPBU
+│   ├── nearby-stations.js         # Serverless proxy Overpass/Nominatim untuk pencarian SPBU
+│   ├── oil-reminder.js            # Cron harian pengingat oli H-3 via WhatsApp
+│   └── fuel-consumption.py        # Endpoint Python analisis konsumsi BBM
+├── analytics/
+│   ├── fuel_consumption.py        # Mesin analitik konsumsi BBM (stdlib saja)
+│   └── tests/
+│       ├── test_fuel_consumption.py    # Unit test mesin analitik
+│       └── test_api_fuel_consumption.py # Unit test kontrak endpoint
 ├── css/
 │   └── output.css                 # Output hasil compile Tailwind CSS
 ├── database/
@@ -49,6 +57,7 @@ vehicle-logbook/
 │   ├── types.js                   # JSDoc typedefs untuk checkJs
 │   ├── controllers/
 │   │   ├── dashboard/
+│   │   │   ├── fuel-consumption.js # Kartu analisis BBM dari endpoint Python
 │   │   │   ├── modals.js          # Handler modal & form dashboard
 │   │   │   ├── monthly-report.js  # Laporan bulanan BBM & servis
 │   │   │   ├── nearby-stations.js # Kartu pencarian SPBU terdekat
@@ -81,7 +90,9 @@ vehicle-logbook/
 ├── tests/
 │   ├── api-nearby-stations.test.js  # Unit test handler serverless SPBU
 │   ├── component-rules.test.js      # Unit test aturan komponen
+│   ├── components-view.test.js      # Unit test render kartu komponen
 │   ├── date.test.js                 # Unit test helper tanggal
+│   ├── fuel-consumption-view.test.js # Unit test render kartu analisis BBM
 │   ├── metrics.test.js              # Unit test kalkulasi metrik & laporan
 │   ├── oil-reminder.test.js         # Unit test jadwal oli bulanan & H-3
 │   ├── service-reminders.test.js    # Unit test pengingat servis dari riwayat log
@@ -155,10 +166,12 @@ Buka direktori proyek menggunakan server HTTP lokal (misalnya `npx serve .`) dan
 
 ## 🧪 Pengujian (Testing)
 
-Proyek ini menggunakan modul bawaan Node.js (`node:test`) untuk menguji logika kalkulasi metrik, helper tanggal, aturan komponen, pencarian SPBU, dan handler serverless `api/nearby-stations.js`. Jalankan seluruh rangkaian pengujian dengan perintah:
+Proyek ini menggunakan modul bawaan Node.js (`node:test`) untuk menguji logika kalkulasi metrik, helper tanggal, aturan komponen, pencarian SPBU, render kartu, dan handler serverless JavaScript. Mesin analitik Python diuji dengan `unittest` bawaan Python.
 
 ```bash
-npm test
+npm test              # unit test JavaScript
+npm run test:python   # unit test mesin analitik Python
+npm run test:all      # keduanya
 ```
 
 Untuk memeriksa keamanan tipe JSDoc pada seluruh berkas JavaScript tanpa menghasilkan *build*:
@@ -166,6 +179,55 @@ Untuk memeriksa keamanan tipe JSDoc pada seluruh berkas JavaScript tanpa menghas
 ```bash
 npm run typecheck
 ```
+
+---
+
+## ⛽ Analisis Konsumsi BBM (Python)
+
+Perhitungan konsumsi BBM dijalankan oleh mesin Python di `analytics/fuel_consumption.py` dan ditampilkan pada kartu **Konsumsi BBM — Analisis Rinci** di dashboard.
+
+### Metode full-to-full
+
+Konsumsi hanya diukur antar dua pengisian **full tank**, karena isi parsial tidak bisa menunjukkan berapa liter yang benar-benar terbakar. Liter dari isi parsial tetap diakumulasikan ke segmen berikutnya.
+
+```text
+Segmen = (odometer full tank berikutnya − odometer full tank sebelumnya)
+km/L   = jarak segmen ÷ total liter (termasuk akumulasi isi parsial)
+```
+
+### Yang dihitung
+
+| Keluaran | Keterangan |
+| --- | --- |
+| `efficiency.km_per_liter` | Rata-rata berbobot jarak, bukan rata-rata sederhana per segmen |
+| `efficiency.liters_per_100km` | Konsumsi per 100 km |
+| `efficiency.km_per_liter_best/worst/median/stdev` | Sebaran efisiensi antar segmen |
+| `efficiency.confidence` | `high` (≥5 segmen), `medium` (≥3), `low`, atau `none` |
+| `cost.cost_per_km` / `cost_per_100km` | Biaya bahan bakar per kilometer |
+| `trend` | Regresi linear km/L per segmen: arah, slope, perubahan %, R² |
+| `monthly` | Liter, biaya, jarak, dan km/L per bulan |
+| `brands` | Efisiensi per merek BBM, diurutkan terbaik |
+| `projection` | Jarak per tangki, biaya bulanan, estimasi biaya tahunan |
+| `insights` | Temuan otomatis (boros, tren menurun, isi parsial, selisih harga) |
+
+### Menjalankan dari CLI
+
+```bash
+echo '{"fuelLogs":[],"vehicle":{"tank_capacity_liters":5},"today":"2026-12-06"}' \
+  | python analytics/fuel_consumption.py -
+```
+
+### Endpoint
+
+`api/fuel-consumption.py` adalah Vercel Python function yang membungkus mesin tersebut.
+
+```bash
+curl -X POST https://your-app.vercel.app/api/fuel-consumption \
+  -H "Content-Type: application/json" \
+  -d '{"fuelLogs":[],"vehicle":null,"today":"2026-12-06"}'
+```
+
+Dashboard memanggil endpoint ini dan menyimpan hasil terakhir di `localStorage`, sehingga analisis tetap tampil saat offline. Bila endpoint belum tersedia (misalnya saat membuka berkas HTML langsung tanpa Vercel), kartu menampilkan status **tidak tersedia** alih-alih angka palsu.
 
 ---
 

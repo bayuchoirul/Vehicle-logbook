@@ -25,6 +25,7 @@ import {
   summarizeTaxReminders
 } from "../utils/metrics.js";
 import { registerDashboardModals, updateFuelLitersPreview } from "./dashboard/modals.js";
+import { renderFuelConsumptionSection } from "./dashboard/fuel-consumption.js";
 import {
   registerMonthlyReportControls,
   renderMonthlyReport
@@ -117,6 +118,11 @@ function renderDashboard() {
     maintenanceLogs: state.maintenanceLogs,
     isAdmin: state.isAdmin
   });
+
+  void renderFuelConsumptionSection({
+    vehicle: getActiveVehicle(),
+    fuelLogs: state.fuelLogs
+  });
 }
 
 async function syncVehicleTaxDatesFromLogs() {
@@ -193,6 +199,14 @@ async function loadActiveVehicleData({ loggedAt } = {}) {
 
 function bindDashboardEvents() {
   bindModalDismissHandlers();
+
+  qs("#btn-refresh-fuel-consumption")?.addEventListener("click", () => {
+    void renderFuelConsumptionSection({
+      vehicle: getActiveVehicle(),
+      fuelLogs: state.fuelLogs,
+      force: true
+    });
+  });
 
   const { openFuelModal, openPayTaxModal } = registerDashboardModals({
     state,

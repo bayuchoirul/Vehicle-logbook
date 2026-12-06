@@ -12,6 +12,13 @@
     { "source": "/components", "destination": "/components.html" },
     { "source": "/favicon.ico", "destination": "/favicon.svg" }
   ],
+  "functions": {
+    "api/fuel-consumption.py": {
+      "includeFiles": "analytics/**",
+      "memory": 512,
+      "maxDuration": 10
+    }
+  },
   "headers": [
     {
       "source": "/sw.js",
