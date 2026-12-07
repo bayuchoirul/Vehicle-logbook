@@ -1,7 +1,5 @@
 import { isAdminUser, requireAuth, signOut } from "../services/auth-service.js";
 import {
-  createFuelLog,
-  createMaintenanceLog,
   listFuelLogs,
   listFuelPrices,
   listMaintenanceLogs,
@@ -9,12 +7,6 @@ import {
   listVehicles,
   updateVehicle
 } from "../services/vehicle-service.js";
-import {
-  flushQueue,
-  isOffline,
-  queueSize,
-  subscribeQueue
-} from "../services/offline-queue.js";
 import { getVehicleMotorType, inferMotorType } from "../utils/component-rules.js";
 import { getLocalTodayIso } from "../utils/date.js";
 import {
@@ -30,26 +22,28 @@ import {
 import {
   formatLiters,
   resolveDefaultReportMonth,
-  summarizeTaxReminders,
-  summarizeVehicleTelemetry
+  summarizeTaxReminders
 } from "../utils/metrics.js";
+import { resolveOilRuleId } from "../utils/oil-reminder.js";
 import { registerDashboardModals, updateFuelLitersPreview } from "./dashboard/modals.js";
 import { renderFuelConsumptionSection } from "./dashboard/fuel-consumption.js";
-import { resolveOilRuleId, resolveOilChangeReminder } from "../utils/oil-reminder.js";
-import { summarizeRuleServiceReminders } from "../utils/service-reminders.js";
-import {
-  buildReminderNotifications,
-  getNotificationPermission,
-  notifyDueReminders,
-  requestNotificationPermission
-} from "../services/notification-service.js";
 import {
   registerMonthlyReportControls,
   renderMonthlyReport
 } from "./dashboard/monthly-report.js";
 import { createNearbyStationsController } from "./dashboard/nearby-stations.js";
+import { bindNotificationButton } from "./dashboard/notifications.js";
+import { createOfflineSyncController } from "./dashboard/offline-sync.js";
 import { bindReceiptScanner } from "./dashboard/receipt-scan.js";
+import { notifyDashboardReminders } from "./dashboard/reminder-notifications.js";
 import { renderDashboardView, updateMaintIntervalHint } from "./dashboard/renderers.js";
+
+/**
+ * Dashboard composition root: owns shared state, loads vehicle data and wires
+ * the feature controllers that live in `./dashboard/`.
+ *
+ * @module controllers/dashboard-controller
+ */
 
 const state = {
   isAdmin: false,
@@ -69,6 +63,10 @@ const state = {
 
 /** @type {ReturnType<typeof createNearbyStationsController> | null} */
 let nearbyStations = null;
+
+const offlineSync = createOfflineSyncController({
+  onSynced: () => loadActiveVehicleData()
+});
 
 function getActiveVehicle() {
   return state.vehicles.find((v) => v.id === state.activeVehicleId) || null;
@@ -141,39 +139,13 @@ function renderDashboard() {
     componentRules: state.componentRules
   });
 
-  if (vehicle) {
-    const telemetry = summarizeVehicleTelemetry(
-      vehicle,
-      state.fuelLogs,
-      state.maintenanceLogs,
-      todayIso
-    );
-
-    const serviceRows = summarizeRuleServiceReminders({
-      rules: state.componentRules,
-      maintenanceLogs: state.maintenanceLogs,
-      fuelLogs: state.fuelLogs,
-      vehicle,
-      runningOdo: telemetry.currentOdometer,
-      initialOdo: Number(vehicle.initial_odometer_km ?? 0),
-      todayIso
-    });
-
-    notifyDueReminders(
-      buildReminderNotifications({
-        oilReminder: resolveOilChangeReminder({
-          vehicle,
-          maintenanceLogs: state.maintenanceLogs,
-          todayIso,
-          intervalMonths: vehicle.oil_change_interval_months
-        }),
-        serviceRows,
-        taxItems: summarizeTaxReminders(vehicle, todayIso, state.maintenanceLogs),
-        vehicleName: vehicle.name
-      }),
-      { todayIso }
-    );
-  }
+  notifyDashboardReminders({
+    vehicle,
+    componentRules: state.componentRules,
+    fuelLogs: state.fuelLogs,
+    maintenanceLogs: state.maintenanceLogs,
+    todayIso
+  });
 
   void renderFuelConsumptionSection({
     vehicle,
@@ -253,84 +225,9 @@ async function loadActiveVehicleData({ loggedAt } = {}) {
   nearbyStations?.render();
 }
 
-function renderOfflineBanner() {
-  const banner = qs("#offline-banner");
-  const text = qs("#offline-banner-text");
-  if (!banner) return;
-
-  const pending = queueSize();
-  const offline = isOffline();
-
-  if (!offline && pending === 0) {
-    banner.classList.add("hidden");
-    banner.classList.remove("flex");
-    return;
-  }
-
-  banner.classList.remove("hidden");
-  banner.classList.add("flex");
-
-  if (text) {
-    text.textContent = offline
-      ? pending > 0
-        ? `Mode offline: ${pending} catatan menunggu sinkronisasi.`
-        : "Mode offline: catatan baru disimpan di perangkat."
-      : `${pending} catatan offline menunggu sinkronisasi.`;
-  }
-}
-
-/**
- * @param {{ silent?: boolean }} [options]
- */
-async function syncOfflineQueue({ silent = false } = {}) {
-  if (!queueSize()) {
-    renderOfflineBanner();
-    return;
-  }
-
-  if (isOffline()) {
-    renderOfflineBanner();
-    if (!silent) showToast("Masih offline. Catatan tetap tersimpan di perangkat.", "info");
-    return;
-  }
-
-  const result = await flushQueue({ createFuelLog, createMaintenanceLog });
-  renderOfflineBanner();
-
-  if (result.synced > 0) {
-    await loadActiveVehicleData();
-    showToast(`${result.synced} catatan offline berhasil disinkronkan.`, "success");
-  } else if (result.failed > 0 && !silent) {
-    showToast(`Sinkronisasi gagal untuk ${result.failed} catatan. Coba lagi nanti.`, "error");
-  }
-}
-
 function bindDashboardEvents() {
   bindModalDismissHandlers();
-
-  renderOfflineBanner();
-  subscribeQueue(() => renderOfflineBanner());
-  qs("#btn-sync-offline")?.addEventListener("click", () => {
-    void syncOfflineQueue();
-  });
-  window.addEventListener("online", () => {
-    void syncOfflineQueue({ silent: true });
-  });
-  window.addEventListener("offline", () => renderOfflineBanner());
-
-  qs("#btn-refresh-fuel-consumption")?.addEventListener("click", () => {
-    void renderFuelConsumptionSection({
-      vehicle: getActiveVehicle(),
-      fuelLogs: state.fuelLogs,
-      force: true
-    });
-  });
-
-  qs("#service-reminders-list")?.addEventListener("click", (event) => {
-    const target = /** @type {HTMLElement} */ (event.target);
-    if (!target.closest("[data-log-oil-change]")) return;
-    openMaintModalWithRule(resolveOilRuleId(state.componentRules));
-  });
+  offlineSync.bind();
 
   const { openFuelModal, openMaintModalWithRule, openPayTaxModal } = registerDashboardModals({
     state,
@@ -348,6 +245,29 @@ function bindDashboardEvents() {
     },
     onDataChanged: async (meta) => {
       await loadActiveVehicleData({ loggedAt: meta?.loggedAt });
+    }
+  });
+
+  qs("#btn-refresh-fuel-consumption")?.addEventListener("click", () => {
+    void renderFuelConsumptionSection({
+      vehicle: getActiveVehicle(),
+      fuelLogs: state.fuelLogs,
+      force: true
+    });
+  });
+
+  qs("#service-reminders-list")?.addEventListener("click", (event) => {
+    const target = /** @type {HTMLElement} */ (event.target);
+
+    if (target.closest("[data-log-oil-change]")) {
+      openMaintModalWithRule(resolveOilRuleId(state.componentRules));
+      return;
+    }
+
+    const payButton = target.closest("[data-pay-tax]");
+    if (payButton) {
+      const kind = payButton.getAttribute("data-pay-tax") === "plate" ? "plate" : "tax";
+      openPayTaxModal(kind);
     }
   });
 
@@ -443,14 +363,6 @@ function bindDashboardEvents() {
     }
   });
 
-  qs("#service-reminders-list")?.addEventListener("click", (event) => {
-    const target = /** @type {HTMLElement} */ (event.target);
-    const btn = target.closest("[data-pay-tax]");
-    if (!btn) return;
-    const kind = btn.getAttribute("data-pay-tax") === "plate" ? "plate" : "tax";
-    openPayTaxModal(kind);
-  });
-
   qs("#pay-tax-record-expense")?.addEventListener("change", (event) => {
     const checkbox = /** @type {HTMLInputElement} */ (event.target);
     qs("#pay-tax-expense-fields")?.classList.toggle("hidden", !checkbox.checked);
@@ -458,34 +370,7 @@ function bindDashboardEvents() {
 
   nearbyStations.bind();
   bindReceiptScanner({ isAdmin: () => state.isAdmin });
-
-  const notifyButton = qs("#btn-enable-notifications");
-  if (notifyButton) {
-    const syncNotifyLabel = () => {
-      const permission = getNotificationPermission();
-      notifyButton.textContent =
-        permission === "granted"
-          ? "Notifikasi Aktif"
-          : permission === "denied"
-            ? "Notifikasi Diblokir"
-            : "Aktifkan Notifikasi";
-    };
-
-    syncNotifyLabel();
-    notifyButton.addEventListener("click", async () => {
-      const permission = await requestNotificationPermission();
-      syncNotifyLabel();
-
-      if (permission === "granted") {
-        showToast("Notifikasi pengingat diaktifkan.", "success");
-        renderDashboard();
-      } else if (permission === "denied") {
-        showToast("Notifikasi diblokir browser. Ubah izin situs untuk mengaktifkan.", "error");
-      } else if (permission === "unsupported") {
-        showToast("Browser ini tidak mendukung notifikasi.", "info");
-      }
-    });
-  }
+  bindNotificationButton({ onEnabled: renderDashboard });
 }
 
 async function initDashboard() {
@@ -521,7 +406,7 @@ async function initDashboard() {
 
     renderVehicleSelector();
     await loadActiveVehicleData();
-    await syncOfflineQueue({ silent: true });
+    await offlineSync.sync({ silent: true });
   } catch (err) {
     if (err instanceof Error && err.message === "AUTH_REDIRECT") return;
     showToast(err instanceof Error ? err.message : "Gagal memuat dashboard.", "error");

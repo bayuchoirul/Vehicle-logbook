@@ -13,7 +13,7 @@ export const MONTHS_SHORT_ID = [
   "Des"
 ];
 
-export const MONTHS_FULL_ID = [
+const MONTHS_FULL_ID = [
   "Januari",
   "Februari",
   "Maret",

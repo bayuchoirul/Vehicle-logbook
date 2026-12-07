@@ -45,7 +45,7 @@ Proyek ini menerapkan pola arsitektur berlapis (*Layered Architecture*) dengan p
 vehicle-logbook/
 ├── api/
 │   ├── nearby-stations.js         # Serverless proxy Overpass/Nominatim untuk pencarian SPBU
-│   ├── oil-reminder.js            # Cron harian pengingat oli H-3 via WhatsApp
+│   ├── oil-reminder.js            # Handler cron: orkestrasi kanal & respons HTTP
 │   └── fuel-consumption.py        # Endpoint Python analisis konsumsi BBM
 ├── analytics/
 │   ├── fuel_consumption.py        # Mesin analitik konsumsi BBM (stdlib saja)
@@ -61,32 +61,78 @@ vehicle-logbook/
 │   ├── types.js                   # JSDoc typedefs untuk checkJs
 │   ├── controllers/
 │   │   ├── dashboard/
-│   │   │   ├── fuel-consumption.js # Kartu analisis BBM dari endpoint Python
-│   │   │   ├── modals.js          # Handler modal & form dashboard
+│   │   │   ├── dialogs/           # Satu modul per modal
+│   │   │   │   ├── shared.js              # Konteks dialog, saveOrQueue, preview liter
+│   │   │   │   ├── vehicle-dialogs.js     # Tambah/edit kendaraan
+│   │   │   │   ├── fuel-dialog.js         # Catat pengisian BBM
+│   │   │   │   ├── maint-dialog.js        # Catat servis
+│   │   │   │   └── tax-dialog.js          # Pembayaran pajak STNK / plat 5 tahunan
+│   │   │   ├── views/             # Satu modul per bagian dashboard
+│   │   │   │   ├── form-options.js        # Opsi BBM/kategori & hint interval
+│   │   │   │   ├── reminders.js           # Pengingat servis/oli/pajak + prediksi & TCO
+│   │   │   │   ├── charts.js              # Grafik belanja, tren km/L, merek BBM
+│   │   │   │   ├── operational-cost.js    # Breakdown Rp/km
+│   │   │   │   └── activity.js            # Aktivitas terakhir
+│   │   │   ├── fuel-consumption/  # Kartu analisis BBM dari endpoint Python
+│   │   │   │   ├── cache.js               # Cache analisis per kendaraan
+│   │   │   │   ├── api.js                 # Klien endpoint /api/fuel-consumption
+│   │   │   │   ├── sparkline.js           # Geometri & markup tren km/L
+│   │   │   │   └── body.js                # Markup laporan analisis
+│   │   │   ├── fuel-consumption.js # Section + status + re-export
+│   │   │   ├── modals.js          # Registry dialog (wiring saja)
 │   │   │   ├── monthly-report.js  # Laporan bulanan BBM & servis
 │   │   │   ├── nearby-stations.js # Kartu pencarian SPBU terdekat
-│   │   │   └── renderers.js       # Renderer KPI, grafik & pengingat
+│   │   │   ├── notifications.js   # Tombol izin notifikasi browser
+│   │   │   ├── offline-sync.js    # Banner offline + sinkronisasi antrean
+│   │   │   ├── receipt-scan.js    # Tombol scan struk & pengisian field
+│   │   │   ├── reminder-notifications.js # Notifikasi dari data pengingat
+│   │   │   └── renderers.js       # Composition root dashboard + re-export views
 │   │   ├── components/
 │   │   │   └── rules-view.js      # Kartu pengingat servis & grup aturan komponen
 │   │   ├── shared/
 │   │   │   └── oil-reminder-view.js  # Kartu pengingat oli H-3 (dipakai dashboard & komponen)
-│   │   ├── dashboard-controller.js
+│   │   ├── dashboard-controller.js    # State dashboard + pemuatan data
 │   │   ├── components-controller.js   # Halaman aturan komponen & pengingat dari riwayat log
 │   │   ├── login-controller.js
 │   │   └── logs-controller.js
+│   ├── server/                    # Dipakai handler cron (Node, tanpa DOM)
+│   │   ├── reminder-config.js     # Pembacaan ENV & konstanta jadwal
+│   │   ├── reminder-channels.js   # Pengiriman WhatsApp (Fonnte/CallMeBot) & Telegram
+│   │   └── supabase-rest.js       # REST Supabase, dispatch log & query kendaraan
 │   ├── services/
+│   │   ├── vehicle/               # Akses data per domain
+│   │   │   ├── shared.js          # Helper sanitasi & unwrap Supabase
+│   │   │   ├── vehicles.js        # CRUD kendaraan
+│   │   │   ├── fuel-logs.js       # CRUD catatan BBM
+│   │   │   ├── maintenance-logs.js # CRUD catatan servis
+│   │   │   └── catalog.js         # Harga BBM & katalog aturan komponen
 │   │   ├── auth-service.js
 │   │   ├── nearby-station-service.js  # Klien pencarian SPBU + fallback riwayat
+│   │   ├── notification-service.js    # Notifikasi browser + dedupe harian
+│   │   ├── ocr-service.js         # Pemuat Tesseract.js
+│   │   ├── offline-queue.js       # Antrean catatan offline
 │   │   ├── supabase-client.js
-│   │   └── vehicle-service.js
+│   │   └── vehicle-service.js     # Barrel re-export services/vehicle/*
 │   └── utils/
+│       ├── receipt/               # Parser struk per tanggung jawab
+│       │   ├── types.js           # Typedef hasil parsing
+│       │   ├── text.js            # Normalisasi teks, angka & tanggal
+│       │   ├── keywords.js        # Katalog kata kunci & deteksi jenis struk
+│       │   ├── labels.js          # Pemindaian angka setelah label
+│       │   ├── fuel.js            # Ekstraksi struk SPBU
+│       │   └── workshop.js        # Ekstraksi nota bengkel
 │       ├── component-rules.js     # Inferensi tipe motor & evaluasi keausan komponen
 │       ├── date.js                # Helper kalender & format tanggal Indonesia
 │       ├── dom.js
-│       ├── metrics.js
+│       ├── forecast.js            # Km/hari, prediksi tanggal ganti & TCO
+│       ├── format.js              # formatIDR/formatNumber/parseNumericInput
+│       ├── metrics.js             # Telemetri, belanja bulanan, merek BBM (barrel)
+│       ├── monthly-report.js      # Ringkasan, teks & CSV laporan bulanan
 │       ├── oil-reminder.js        # Jadwal oli bulanan + pengingat H-3 WhatsApp
+│       ├── receipt-parser.js      # Barrel parser struk + parseReceipt()
 │       ├── service-reminders.js   # Pengingat servis per komponen dari riwayat log
 │       ├── station-finder.js      # Parsing Overpass, jarak & tautan Google Maps
+│       ├── tax-reminders.js       # Pengingat pajak STNK & plat 5 tahunan
 │       └── ui-tokens.js           # Sumber tunggal palet status, badge & tile
 ├── scripts/
 │   └── build-config.js            # Generator js/config.js dari ENV
@@ -94,14 +140,20 @@ vehicle-logbook/
 │   └── input.css                  # Entry point Tailwind CSS v4
 ├── tests/
 │   ├── api-nearby-stations.test.js  # Unit test handler serverless SPBU
+│   ├── api-oil-reminder.test.js     # Unit test handler cron & kanal pengingat
 │   ├── component-rules.test.js      # Unit test aturan komponen
 │   ├── components-view.test.js      # Unit test render kartu komponen
 │   ├── date.test.js                 # Unit test helper tanggal
+│   ├── forecast.test.js             # Unit test prediksi perawatan & TCO
 │   ├── fuel-consumption-view.test.js # Unit test render kartu analisis BBM
 │   ├── metrics.test.js              # Unit test kalkulasi metrik & laporan
+│   ├── notification-service.test.js # Unit test notifikasi browser
+│   ├── offline-queue.test.js        # Unit test antrean offline
 │   ├── oil-reminder.test.js         # Unit test jadwal oli bulanan & H-3
+│   ├── receipt-parser.test.js       # Unit test parser struk BBM & bengkel
 │   ├── service-reminders.test.js    # Unit test pengingat servis dari riwayat log
-│   └── station-finder.test.js       # Unit test pencarian SPBU
+│   ├── station-finder.test.js       # Unit test pencarian SPBU
+│   └── ui-tokens.test.js            # Unit test palet status
 ├── index.html                     # Dashboard utama
 ├── logs.html                      # Tabel riwayat lengkap + edit/hapus log
 ├── components.html                # Aturan & internal komponen + pengingat servis dari riwayat log
@@ -112,6 +164,13 @@ vehicle-logbook/
 ├── jsconfig.json
 └── vercel.json
 ```
+
+### Aturan penataan modul
+
+- **Barrel re-export** (`metrics.js`, `renderers.js`, `modals.js`, `vehicle-service.js`, `receipt-parser.js`) menjaga satu jalur import stabil, sementara implementasinya dipecah per domain. Tambah fitur baru di modul domainnya, bukan di barrel.
+- **`js/server/`** hanya untuk kode Node yang dipakai handler di `api/`; jangan mengimpor DOM di sana.
+- **`views/` dan `dialogs/`** masing-masing satu berkas per bagian UI, sehingga perubahan satu kartu/modal tidak menyentuh yang lain.
+- Simbol yang hanya dipakai di dalam berkasnya sendiri tidak diekspor, agar permukaan API tetap kecil.
 
 ---
 

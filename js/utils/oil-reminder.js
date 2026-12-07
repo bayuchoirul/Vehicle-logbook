@@ -7,9 +7,9 @@ import {
   getLocalTodayIso
 } from "./date.js";
 
-export const OIL_CHANGE_INTERVAL_MONTHS = 1;
+const OIL_CHANGE_INTERVAL_MONTHS = 1;
 export const OIL_REMINDER_LEAD_DAYS = 3;
-export const OIL_OVERDUE_REPEAT_DAYS = 3;
+const OIL_OVERDUE_REPEAT_DAYS = 3;
 
 const OIL_EXPLICIT_KEYWORDS = ["oli mesin", "engine oil"];
 const OIL_GENERIC_KEYWORDS = ["ganti oli"];
@@ -169,7 +169,7 @@ export function resolveOilChangeReminder({
  * }} params
  * @returns {OilReminderStage | null}
  */
-export function resolveOilReminderStage({
+function resolveOilReminderStage({
   daysUntilDue,
   leadDays = OIL_REMINDER_LEAD_DAYS,
   hasHistory = true

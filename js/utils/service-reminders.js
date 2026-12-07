@@ -6,8 +6,8 @@ import {
 } from "./component-rules.js";
 import { extractIsoDate, getLocalTodayIso } from "./date.js";
 
-export const SERVICE_REMINDER_KM_THRESHOLD = 500;
-export const SERVICE_REMINDER_DAY_THRESHOLD = 30;
+const SERVICE_REMINDER_KM_THRESHOLD = 500;
+const SERVICE_REMINDER_DAY_THRESHOLD = 30;
 
 /**
  * @typedef {"overdue" | "due-soon" | "scheduled" | "no-history"} ServiceReminderStatus

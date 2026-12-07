@@ -13,7 +13,7 @@ const STORAGE_KEY = "vehicle_logbook_notified_v1";
 /**
  * @returns {boolean}
  */
-export function isNotificationSupported() {
+function isNotificationSupported() {
   return typeof window !== "undefined" && "Notification" in window;
 }
 

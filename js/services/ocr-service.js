@@ -9,7 +9,7 @@ let enginePromise = null;
  *
  * @returns {boolean}
  */
-export function isOcrAvailable() {
+function isOcrAvailable() {
   return typeof navigator === "undefined" || navigator.onLine !== false;
 }
 

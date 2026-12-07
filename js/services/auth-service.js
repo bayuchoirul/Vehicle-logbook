@@ -34,7 +34,7 @@ export function isAdminUser(user) {
  * @param {string} fallback
  * @returns {Error}
  */
-export function normalizeAuthError(error, fallback) {
+function normalizeAuthError(error, fallback) {
   const raw =
     error && typeof error === "object" && "message" in error
       ? String(error.message)
@@ -111,7 +111,7 @@ export async function onAuthStateChange(callback) {
   return supabase.auth.onAuthStateChange(callback);
 }
 
-export async function getSession() {
+async function getSession() {
   const supabase = await getSupabaseClient();
   const { data, error } = await supabase.auth.getSession();
   if (error) throw normalizeAuthError(error, "Gagal memeriksa sesi login.");

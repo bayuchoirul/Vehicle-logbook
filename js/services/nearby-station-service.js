@@ -11,7 +11,7 @@ const OVERPASS_FALLBACK_ENDPOINT = "https://overpass-api.de/api/interpreter";
  * @param {PositionOptions} [options]
  * @returns {Promise<{ lat: number, lon: number }>}
  */
-export function getCurrentBrowserPosition(options = {}) {
+function getCurrentBrowserPosition(options = {}) {
   return new Promise((resolve, reject) => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       reject(new Error("Browser tidak mendukung akses lokasi GPS."));
@@ -60,7 +60,7 @@ export function getCurrentBrowserPosition(options = {}) {
  * @param {number} [limit=5]
  * @returns {Promise<import("../types.js").NearbyStation[]>}
  */
-export async function fetchNearbyStationsFromOverpass(
+async function fetchNearbyStationsFromOverpass(
   coords,
   radiusMeters = 3000,
   timeoutMs = 7000,
