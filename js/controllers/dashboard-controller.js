@@ -117,7 +117,8 @@ function renderDashboard() {
     vehicle: getActiveVehicle(),
     fuelLogs: state.fuelLogs,
     maintenanceLogs: state.maintenanceLogs,
-    isAdmin: state.isAdmin
+    isAdmin: state.isAdmin,
+    componentRules: state.componentRules
   });
 
   void renderFuelConsumptionSection({

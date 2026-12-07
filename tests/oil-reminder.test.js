@@ -257,6 +257,22 @@ test("reminder message adapts its headline to the escalation stage", () => {
   assert.match(at("2027-01-04"), /Segera ganti oli mesin/);
 });
 
+test("scheduled oil reminder does not push an urgent action", () => {
+  const reminder = resolveOilChangeReminder({
+    maintenanceLogs: [oilLog("2026-12-01", 12000)],
+    todayIso: "2026-12-06"
+  });
+
+  const message = buildOilReminderMessage({
+    vehicle: { id: "v1", name: "Vario 110" },
+    reminder
+  });
+
+  assert.match(message, /masih 26 hari lagi/);
+  assert.match(message, /Tidak ada tindakan mendesak/);
+  assert.doesNotMatch(message, /Segera jadwalkan/);
+});
+
 test("WhatsApp numbers are normalized and wa.me links are built", () => {
   assert.equal(normalizeWhatsAppNumber("0812-3456-7890"), "6281234567890");
   assert.equal(normalizeWhatsAppNumber("+62 812 3456 7890"), "6281234567890");

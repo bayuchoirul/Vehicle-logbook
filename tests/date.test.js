@@ -67,4 +67,8 @@ test("summarizeTaxReminders reconciles paid tax from maintenance logs", () => {
   assert.equal(taxItem.dueDate, "2027-12-10");
   assert.equal(taxItem.needsProfileSync, true);
   assert.equal(taxItem.paid, true);
+
+  const plateItem = items.find((i) => i.kind === "plate");
+  assert.ok(plateItem);
+  assert.equal(plateItem.paid, false);
 });

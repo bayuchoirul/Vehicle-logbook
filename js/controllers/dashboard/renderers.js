@@ -20,6 +20,7 @@ import {
   summarizeVehicleTelemetry
 } from "../../utils/metrics.js";
 import { renderOilReminderCard } from "../shared/oil-reminder-view.js";
+import { summarizeRuleServiceReminders } from "../../utils/service-reminders.js";
 
 const IDLE_DAYS_NOTICE_THRESHOLD = 14;
 
@@ -256,14 +257,81 @@ export function renderOperationalCostBreakdown(telemetry) {
 }
 
 /**
+ * @param {import("../../types.js").RuleServiceReminder} row
+ * @returns {boolean}
+ */
+function isEngineOilRule(row) {
+  const name = String(row.categoryName || "").toLowerCase();
+  return name.includes("oli mesin") || name.includes("engine oil");
+}
+
+/**
+ * @param {import("../../types.js").RuleServiceReminder} row
+ * @returns {string}
+ */
+function formatServiceReminderStatus(row) {
+  /** @type {string[]} */
+  const parts = [];
+
+  if (row.remainingKm !== null) {
+    parts.push(
+      row.remainingKm < 0
+        ? `lewat ${formatNumber(Math.abs(row.remainingKm), 0)} km`
+        : `sisa ${formatNumber(row.remainingKm, 0)} km`
+    );
+  }
+
+  if (row.remainingDays !== null) {
+    if (row.remainingDays < 0) {
+      parts.push(`lewat ${formatNumber(Math.abs(row.remainingDays), 0)} hari`);
+    } else if (row.remainingDays === 0) {
+      parts.push("jatuh tempo hari ini");
+    } else {
+      parts.push(`sisa ${formatNumber(row.remainingDays, 0)} hari`);
+    }
+  }
+
+  return parts.join(" • ") || "Perlu servis";
+}
+
+/**
+ * Normalizes legacy KM-only reminders into the rule-row shape so the card keeps
+ * working when the component rule catalog fails to load.
+ *
+ * @param {import("../../types.js").ServiceReminderItem[]} reminders
+ * @returns {import("../../types.js").RuleServiceReminder[]}
+ */
+function legacyServiceRows(reminders) {
+  return reminders.map((item) => ({
+    ruleId: `legacy-${item.category || item.title}`,
+    categoryName: item.title,
+    badgeLabel: "",
+    vehicleType: "all",
+    description: "",
+    maxKm: 0,
+    maxMonths: 0,
+    hasServiceHistory: true,
+    lastServiceDate: "",
+    lastServiceOdo: 0,
+    nextDueKm: item.nextDueKm,
+    remainingKm: item.remainingKm,
+    nextDueDate: "",
+    remainingDays: null,
+    peakWearPct: 0,
+    status: item.overdue ? "overdue" : "due-soon",
+    severityRank: item.overdue ? 0 : 1
+  }));
+}
+
+/**
  * Renders service & tax reminders.
  *
  * @param {import("../../types.js").Vehicle | null} vehicle
  * @param {import("../../types.js").MaintenanceLog[]} maintenanceLogs
- * @param {import("../../types.js").ServiceReminderItem[]} reminders
+ * @param {import("../../types.js").RuleServiceReminder[]} serviceRows
  * @param {boolean} isAdmin
  */
-export function renderServiceReminders(vehicle, maintenanceLogs, reminders, isAdmin) {
+export function renderServiceReminders(vehicle, maintenanceLogs, serviceRows, isAdmin) {
   const container = qs("#service-reminders-list");
   if (!container) return;
 
@@ -271,7 +339,14 @@ export function renderServiceReminders(vehicle, maintenanceLogs, reminders, isAd
   const taxItems = summarizeTaxReminders(vehicle, todayIso, maintenanceLogs);
   const oilHtml = renderOilReminderCard(vehicle, maintenanceLogs, todayIso);
 
-  if (!taxItems.length && !reminders.length && !oilHtml) {
+  // The oil card above already owns the engine-oil schedule, so its rule row is
+  // dropped here to avoid showing the same component twice.
+  const attentionRows = (serviceRows || []).filter(
+    (row) =>
+      (row.status === "overdue" || row.status === "due-soon") && !isEngineOilRule(row)
+  );
+
+  if (!taxItems.length && !attentionRows.length && !oilHtml) {
     container.innerHTML = `<p class="text-sm text-slate-500">Semua jadwal servis &amp; pajak berada dalam batas aman.</p>`;
     return;
   }
@@ -320,21 +395,24 @@ export function renderServiceReminders(vehicle, maintenanceLogs, reminders, isAd
     })
     .join("");
 
-  const serviceHtml = reminders
-    .map((item) => {
-      const statusText = item.overdue
-        ? `Lewat ${formatNumber(Math.abs(item.remainingKm), 0)} km`
-        : `Sisa ${formatNumber(item.remainingKm, 0)} km`;
+  const serviceHtml = attentionRows
+    .map((row) => {
+      /** @type {string[]} */
+      const dueParts = [];
+      if (row.nextDueKm !== null) dueParts.push(`${formatNumber(row.nextDueKm, 0)} km`);
+      if (row.nextDueDate) dueParts.push(formatDateID(row.nextDueDate));
+
       return `
         <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 sm:flex-nowrap sm:gap-3">
           <div class="min-w-0 flex-1">
-            <p class="text-sm font-semibold text-slate-800 break-words">${escapeHtml(item.title)}</p>
-            <p class="text-xs text-slate-500 tabular-nums">Target servis: ${formatNumber(
-              item.nextDueKm,
-              0
-            )} km</p>
+            <p class="text-sm font-semibold text-slate-800 break-words">${escapeHtml(
+              row.categoryName
+            )}</p>
+            <p class="text-xs text-slate-500 tabular-nums">Target servis: ${escapeHtml(
+              dueParts.join(" • ") || "—"
+            )}</p>
           </div>
-          ${statusBadge(item.overdue ? "overdue" : "due-soon", statusText)}
+          ${statusBadge(row.status, formatServiceReminderStatus(row))}
         </div>
       `;
     })
@@ -540,11 +618,18 @@ export function renderRecentActivity(fuelLogs, maintenanceLogs) {
  *   vehicle: import("../../types.js").Vehicle | null,
  *   fuelLogs: import("../../types.js").FuelLog[],
  *   maintenanceLogs: import("../../types.js").MaintenanceLog[],
- *   isAdmin: boolean
+ *   isAdmin: boolean,
+ *   componentRules?: import("../../types.js").VehicleComponentRule[]
  * }} params
  * @returns {{ telemetry: import("../../types.js").VehicleTelemetrySummary }}
  */
-export function renderDashboardView({ vehicle, fuelLogs, maintenanceLogs, isAdmin }) {
+export function renderDashboardView({
+  vehicle,
+  fuelLogs,
+  maintenanceLogs,
+  isAdmin,
+  componentRules = []
+}) {
   const telemetry = summarizeVehicleTelemetry(
     vehicle,
     fuelLogs,
@@ -619,12 +704,19 @@ export function renderDashboardView({ vehicle, fuelLogs, maintenanceLogs, isAdmi
     )}</strong>${escapeHtml(totalPerKmText)}</span>`;
   }
 
-  renderServiceReminders(
-    vehicle,
-    maintenanceLogs,
-    summarizeServiceReminders(maintenanceLogs, telemetry.currentOdometer),
-    isAdmin
-  );
+  const serviceRows = componentRules.length
+    ? summarizeRuleServiceReminders({
+        rules: componentRules,
+        maintenanceLogs,
+        fuelLogs,
+        vehicle,
+        runningOdo: telemetry.currentOdometer,
+        initialOdo: Number(vehicle?.initial_odometer_km ?? 0),
+        todayIso: getLocalTodayIso()
+      })
+    : legacyServiceRows(summarizeServiceReminders(maintenanceLogs, telemetry.currentOdometer));
+
+  renderServiceReminders(vehicle, maintenanceLogs, serviceRows, isAdmin);
   renderMonthlyChart(summarizeMonthlySpend(fuelLogs, maintenanceLogs, 6));
   renderEfficiencyTrend(vehicle, telemetry);
   renderOperationalCostBreakdown(telemetry);

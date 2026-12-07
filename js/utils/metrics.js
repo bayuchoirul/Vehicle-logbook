@@ -156,6 +156,7 @@ export function summarizeTaxReminders(vehicle, todayIso = getLocalTodayIso(), ma
 
     let effectiveDue = rawDueStr;
     let needsProfileSync = false;
+    let paymentApplied = false;
 
     const matchingPayments = (maintenanceLogs || [])
       .filter((m) => {
@@ -174,6 +175,7 @@ export function summarizeTaxReminders(vehicle, todayIso = getLocalTodayIso(), ma
         if (daysBeforeDue <= 90 && latestPaidDate >= addYearsToIsoDate(effectiveDue, -1)) {
           effectiveDue = calculateNextTaxDueDate(effectiveDue, cfg.kind, latestPaidDate);
           needsProfileSync = effectiveDue !== rawDueStr;
+          paymentApplied = true;
         }
       }
     }
@@ -181,7 +183,7 @@ export function summarizeTaxReminders(vehicle, todayIso = getLocalTodayIso(), ma
     const daysRemaining = diffCalendarDaysIso(refToday, effectiveDue);
     const overdue = daysRemaining < 0;
     const urgent = !overdue && daysRemaining <= 30;
-    const paid = !overdue && daysRemaining > 300;
+    const paid = paymentApplied && !overdue;
     const canPay = overdue || daysRemaining <= 90;
 
     items.push({

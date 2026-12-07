@@ -277,7 +277,9 @@ export function buildOilReminderMessage({ vehicle = null, reminder, todayIso = g
       ? "Segera ganti oli mesin. Menunda berisiko mempercepat keausan mesin."
       : stage === "due"
         ? "Ganti oli mesin hari ini agar performa mesin tetap optimal."
-        : "Segera jadwalkan ganti oli mesin agar performa mesin tetap optimal.";
+        : stage === "h1" || stage === "h3"
+          ? "Segera jadwalkan ganti oli mesin agar performa mesin tetap optimal."
+          : `Jadwal ganti oli masih ${reminder.daysUntilDue} hari lagi. Tidak ada tindakan mendesak.`;
 
   lines.push("", action);
 
