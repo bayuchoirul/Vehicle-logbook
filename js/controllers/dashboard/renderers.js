@@ -21,6 +21,12 @@ import {
 } from "../../utils/metrics.js";
 import { renderOilReminderCard } from "../shared/oil-reminder-view.js";
 import { summarizeRuleServiceReminders } from "../../utils/service-reminders.js";
+import {
+  buildMaintenanceForecast,
+  computeKmPerDay,
+  computeObservationMonths,
+  summarizeTco
+} from "../../utils/forecast.js";
 
 const IDLE_DAYS_NOTICE_THRESHOLD = 14;
 
@@ -321,6 +327,134 @@ function legacyServiceRows(reminders) {
     status: item.overdue ? "overdue" : "due-soon",
     severityRank: item.overdue ? 0 : 1
   }));
+}
+
+/**
+ * Renders the maintenance forecast and total cost of ownership card.
+ *
+ * @param {{
+ *   vehicle: import("../../types.js").Vehicle | null,
+ *   fuelLogs: import("../../types.js").FuelLog[],
+ *   maintenanceLogs: import("../../types.js").MaintenanceLog[],
+ *   serviceRows: import("../../types.js").RuleServiceReminder[],
+ *   telemetry: import("../../types.js").VehicleTelemetrySummary
+ * }} params
+ */
+export function renderMaintenanceForecast({
+  vehicle,
+  fuelLogs,
+  maintenanceLogs,
+  serviceRows,
+  telemetry
+}) {
+  const todayIso = getLocalTodayIso();
+  const estimate = computeKmPerDay({ fuelLogs, maintenanceLogs, vehicle, todayIso });
+  const forecast = buildMaintenanceForecast({
+    rows: serviceRows,
+    kmPerDay: estimate.kmPerDay,
+    todayIso
+  });
+  const tco = summarizeTco({
+    telemetry,
+    monthsObserved: computeObservationMonths({ fuelLogs, maintenanceLogs, todayIso })
+  });
+
+  const rateBadge = qs("#forecast-rate-badge");
+  if (rateBadge) {
+    rateBadge.textContent =
+      estimate.kmPerDay !== null
+        ? `${formatNumber(estimate.kmPerDay, 1)} km/hari`
+        : "Butuh data odometer";
+    rateBadge.classList.toggle("bg-sky-100", estimate.kmPerDay !== null);
+    rateBadge.classList.toggle("text-sky-800", estimate.kmPerDay !== null);
+  }
+
+  const subtitle = qs("#forecast-subtitle");
+  if (subtitle) {
+    subtitle.textContent =
+      estimate.kmPerDay !== null
+        ? `Basis ${formatNumber(estimate.kmPerDay, 1)} km/hari dari ${estimate.samplePoints} catatan (${estimate.confidence === "high" ? "akurasi tinggi" : estimate.confidence === "medium" ? "akurasi sedang" : "akurasi rendah"})`
+        : "Catat minimal 2x odometer agar tanggal prediksi bisa dihitung";
+  }
+
+  const tcoContainer = qs("#tco-summary");
+  if (tcoContainer) {
+    /** @type {{ label: string, value: string, hint: string }[]} */
+    const tiles = [
+      {
+        label: "Total Biaya",
+        value: formatIDR(tco.totalCost),
+        hint: `${formatNumber(tco.monthsObserved, 1)} bulan tercatat`
+      },
+      {
+        label: "TCO per km",
+        value: tco.costPerKm !== null ? `${formatIDR(tco.costPerKm)}/km` : "—",
+        hint: "BBM + servis"
+      },
+      {
+        label: "Rata-rata / bulan",
+        value: tco.monthlyCost !== null ? formatIDR(tco.monthlyCost) : "—",
+        hint: `BBM ${formatNumber(tco.fuelSharePct, 0)}% • Servis ${formatNumber(tco.maintSharePct, 0)}%`
+      },
+      {
+        label: "Proyeksi / tahun",
+        value: tco.yearlyProjection !== null ? formatIDR(tco.yearlyProjection) : "—",
+        hint: "Estimasi jika pola tetap"
+      }
+    ];
+
+    tcoContainer.innerHTML = tiles
+      .map(
+        (tile) => `
+        <div class="min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+          <p class="text-[11px] font-medium text-slate-500">${escapeHtml(tile.label)}</p>
+          <p class="mt-0.5 text-sm font-bold text-slate-900 tabular-nums break-words">${escapeHtml(
+            tile.value
+          )}</p>
+          <p class="mt-0.5 text-[11px] text-slate-500 break-words">${escapeHtml(tile.hint)}</p>
+        </div>
+      `
+      )
+      .join("");
+  }
+
+  const list = qs("#maintenance-forecast-list");
+  if (!list) return;
+
+  if (!forecast.length) {
+    list.innerHTML = `<p class="text-sm text-slate-500">Belum ada komponen dengan sisa jarak yang bisa diprediksi.</p>`;
+    return;
+  }
+
+  list.innerHTML = forecast
+    .slice(0, 6)
+    .map((row) => {
+      const statusText =
+        row.daysUntilPredicted === null
+          ? "Butuh data"
+          : row.daysUntilPredicted <= 0
+            ? "Perkiraan sudah lewat"
+            : `${formatNumber(row.daysUntilPredicted, 0)} hari lagi`;
+
+      const tone =
+        row.status === "overdue" ? "overdue" : row.status === "due-soon" ? "due-soon" : "scheduled";
+
+      return `
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 sm:flex-nowrap sm:gap-3">
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-semibold text-slate-800 break-words">${escapeHtml(
+              row.categoryName
+            )}</p>
+            <p class="text-xs text-slate-500 tabular-nums">Sisa ${formatNumber(
+              row.remainingKm ?? 0,
+              0
+            )} km • Perkiraan ${row.predictedDate ? formatDateID(row.predictedDate) : "—"}</p>
+          </div>
+          ${statusBadge(tone, statusText)}
+        </div>
+      `;
+    })
+    .join("");
 }
 
 /**
@@ -717,6 +851,13 @@ export function renderDashboardView({
     : legacyServiceRows(summarizeServiceReminders(maintenanceLogs, telemetry.currentOdometer));
 
   renderServiceReminders(vehicle, maintenanceLogs, serviceRows, isAdmin);
+  renderMaintenanceForecast({
+    vehicle,
+    fuelLogs,
+    maintenanceLogs,
+    serviceRows,
+    telemetry
+  });
   renderMonthlyChart(summarizeMonthlySpend(fuelLogs, maintenanceLogs, 6));
   renderEfficiencyTrend(vehicle, telemetry);
   renderOperationalCostBreakdown(telemetry);

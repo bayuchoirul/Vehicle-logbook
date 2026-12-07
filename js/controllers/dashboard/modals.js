@@ -9,6 +9,7 @@ import {
   filterRulesByVehicleType,
   getVehicleMotorType
 } from "../../utils/component-rules.js";
+import { enqueueLog, isNetworkError, isOffline } from "../../services/offline-queue.js";
 import { formatDateID, getLocalTodayIso } from "../../utils/date.js";
 import {
   closeModal,
@@ -48,6 +49,35 @@ function resolveDefaultFuelOption(fuelPrices, preferredName) {
     if (partial) return partial;
   }
   return fuelPrices.find((p) => p.product_name.toLowerCase() === "pertamax") || fuelPrices[0];
+}
+
+/**
+ * Saves a log to Supabase, or queues it locally when the device is offline.
+ *
+ * @param {{
+ *   kind: "fuel" | "maintenance",
+ *   payload: Record<string, any>,
+ *   create: (payload: any) => Promise<any>,
+ *   loggedAt: string
+ * }} params
+ * @returns {Promise<{ queued: boolean }>}
+ */
+async function saveOrQueue({ kind, payload, create, loggedAt }) {
+  if (isOffline()) {
+    enqueueLog({ kind, payload, loggedAt });
+    return { queued: true };
+  }
+
+  try {
+    await create(payload);
+    return { queued: false };
+  } catch (err) {
+    if (isNetworkError(err)) {
+      enqueueLog({ kind, payload, loggedAt });
+      return { queued: true };
+    }
+    throw err;
+  }
 }
 
 export function updateFuelLitersPreview() {
@@ -434,7 +464,7 @@ export function registerDashboardModals({
       guard: ensureAdminOrToast,
       onSubmit: async (formData, form) => {
         const loggedAt = String(formData.get("logged_at") || "");
-        await createFuelLog({
+        const payload = {
           vehicle_id: state.activeVehicleId,
           logged_at: loggedAt,
           odometer_km: parseNumericInput(formData.get("odometer_km"), 0),
@@ -444,10 +474,26 @@ export function registerDashboardModals({
           station_name: String(formData.get("station_name") || ""),
           is_full_tank: formData.get("is_full_tank") === "on",
           notes: String(formData.get("notes") || "")
+        };
+
+        const result = await saveOrQueue({
+          kind: "fuel",
+          payload,
+          create: createFuelLog,
+          loggedAt
         });
 
         form.reset();
         closeModal("modal-add-fuel");
+
+        if (result.queued) {
+          showToast(
+            "Offline: catatan BBM disimpan di perangkat dan akan disinkronkan otomatis.",
+            "info"
+          );
+          return;
+        }
+
         await onDataChanged({ loggedAt });
         showToast("Catatan pengisian BBM berhasil disimpan.", "success");
       }
@@ -464,8 +510,7 @@ export function registerDashboardModals({
       onSubmit: async (formData, form) => {
         const nextDueKm = parseNumericInput(formData.get("next_due_km"), 0);
         const loggedAt = String(formData.get("logged_at") || "");
-
-        await createMaintenanceLog({
+        const payload = {
           vehicle_id: state.activeVehicleId,
           logged_at: loggedAt,
           odometer_km: parseNumericInput(formData.get("odometer_km"), 0),
@@ -475,10 +520,26 @@ export function registerDashboardModals({
           total_cost: parseNumericInput(formData.get("total_cost"), 0),
           next_due_km: nextDueKm > 0 ? nextDueKm : null,
           notes: String(formData.get("notes") || "")
+        };
+
+        const result = await saveOrQueue({
+          kind: "maintenance",
+          payload,
+          create: createMaintenanceLog,
+          loggedAt
         });
 
         form.reset();
         closeModal("modal-add-maint");
+
+        if (result.queued) {
+          showToast(
+            "Offline: catatan servis disimpan di perangkat dan akan disinkronkan otomatis.",
+            "info"
+          );
+          return;
+        }
+
         await onDataChanged({ loggedAt });
         showToast("Catatan servis berhasil disimpan.", "success");
       }

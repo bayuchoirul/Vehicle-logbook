@@ -20,6 +20,10 @@ Aplikasi web pencatat riwayat operasional kendaraan berbasis **Progressive Web A
 * **Validasi Odometer Otomatis:** Menggunakan *database trigger* di PostgreSQL/Supabase untuk menjaga konsistensi pencatatan angka odometer.
 * **Keamanan Tingkat Baris (RLS):** Isolasi data ketat menggunakan *Row Level Security* Supabase sehingga pengguna hanya dapat mengakses dan mengelola data miliknya sendiri.
 * **Dukungan PWA & Offline Shell:** Dilengkapi `manifest.webmanifest` dan *Service Worker* (`sw.js`) agar aplikasi dapat diinstal di perangkat (*mobile/desktop*) serta tetap memuat kerangka antarmuka saat koneksi terputus.
+* **Scan Struk Otomatis (OCR):** Foto struk SPBU atau nota bengkel, lalu total bayar, harga per liter, liter, tanggal, odometer, nama SPBU/bengkel, dan kategori servis terisi sendiri sebelum disimpan.
+* **Mode Offline Penuh:** Catatan BBM dan servis yang dibuat tanpa sinyal disimpan di perangkat, ditandai di banner dashboard, lalu disinkronkan otomatis begitu koneksi kembali.
+* **Pengingat Multi-Kanal:** Selain WhatsApp, cron yang sama dapat mengirim ke Telegram, dan dashboard menampilkan notifikasi browser untuk pengingat yang jatuh tempo.
+* **Prediksi Perawatan & TCO:** Estimasi tanggal ganti tiap komponen dari rata-rata km/hari, plus Total Cost of Ownership per km, biaya bulanan, dan proyeksi tahunan.
 
 ---
 
@@ -272,15 +276,19 @@ Komponen yang terlibat:
 
 ### Konfigurasi
 
-1. Jalankan ulang `database/schema.sql` di Supabase SQL Editor. Skrip ini menambahkan kolom `vehicles.whatsapp_number`, `vehicles.oil_change_interval_months`, dan tabel `reminder_dispatch_log`.
+1. Jalankan ulang `database/schema.sql` di Supabase SQL Editor. Skrip ini menambahkan kolom `vehicles.whatsapp_number`, `vehicles.telegram_chat_id`, `vehicles.oil_change_interval_months`, dan tabel `reminder_dispatch_log`.
 2. Isi Environment Variables di Vercel:
    - `SUPABASE_SERVICE_ROLE_KEY` — dibutuhkan cron untuk membaca data lintas pengguna.
    - `CRON_SECRET` — Vercel Cron otomatis mengirim `Authorization: Bearer <CRON_SECRET>`.
    - `WHATSAPP_PROVIDER` — `fonnte` (default) atau `callmebot`.
    - `WHATSAPP_API_TOKEN` — token Fonnte, atau `WHATSAPP_CALLMEBOT_APIKEY` untuk CallMeBot.
+   - `TELEGRAM_BOT_TOKEN` — token bot dari @BotFather untuk kanal Telegram.
+   - `TELEGRAM_CHAT_ID` — chat id tujuan default bila kendaraan tidak punya `telegram_chat_id` sendiri.
    - `OIL_REMINDER_LEAD_DAYS` — default `3`.
    - `OIL_REMINDER_OVERDUE_REPEAT_DAYS` — default `3`, jarak pengingat ulang saat terlambat.
 3. Isi **Nomor WhatsApp Pengingat** pada modal Tambah/Edit Kendaraan.
+
+Kendaraan bisa punya WhatsApp, Telegram, atau keduanya. Setiap kanal diperiksa dan dicatat terpisah di `reminder_dispatch_log` (kolom `channel`), sehingga pengiriman ke satu kanal tidak memblokir kanal lain.
 
 `vercel.json` sudah menjadwalkan cron harian `0 1 * * *` (08:00 WIB) ke `/api/oil-reminder`. Untuk memeriksa jadwal tanpa mengirim pesan:
 
@@ -290,6 +298,57 @@ curl -H "Authorization: Bearer $CRON_SECRET" \
 ```
 
 Tombol **Kirim WhatsApp** pada kartu pengingat membuka `wa.me` dengan pesan yang sudah terisi, sehingga tetap bisa dipakai tanpa provider otomatis.
+
+### Notifikasi browser
+
+Tombol **Aktifkan Notifikasi** di kartu pengingat meminta izin `Notification` browser. Setelah diizinkan, dashboard menampilkan notifikasi untuk pengingat yang terlambat atau mendekati jatuh tempo, maksimal sekali per pengingat per hari (disimpan di `localStorage`).
+
+---
+
+## 📷 Scan Struk BBM & Nota Bengkel (OCR)
+
+Modal **Catat Pengisian BBM** dan **Catat Servis** punya tombol scan yang membuka kamera belakang (`capture="environment"`). Alurnya:
+
+1. Foto struk → Tesseract.js membaca teks (dimuat dari CDN saat pertama dipakai).
+2. `js/utils/receipt-parser.js` mendeteksi jenis struk dan mengekstrak nominal.
+3. Field modal terisi otomatis, lalu Anda memeriksa sebelum menyimpan.
+
+| Struk | Field yang diisi |
+| --- | --- |
+| SPBU | total bayar, harga/liter, liter, tanggal, odometer, nama SPBU, produk BBM |
+| Bengkel | total biaya, tanggal, odometer, nama bengkel, judul pekerjaan, kategori servis |
+
+Parser memahami format Indonesia (`35.000`, `2,21`, `Rp 35.250,00`), tanggal `dd/mm/yyyy`, `yyyy-mm-dd`, dan `7 Des 2026`. Jika liter tidak tercetak, nilainya dihitung dari total dibagi harga per liter. OCR butuh koneksi internet; saat offline tombol akan memberi tahu dan pencatatan manual tetap bisa dilakukan.
+
+---
+
+## 📴 Mode Offline Penuh
+
+Saat `navigator.onLine` bernilai `false` — atau penyimpanan gagal karena jaringan — catatan BBM/servis tidak hilang:
+
+1. Payload disimpan ke antrean `localStorage` (`vehicle_logbook_offline_queue_v1`).
+2. Banner kuning di dashboard menampilkan jumlah catatan yang menunggu.
+3. Saat koneksi kembali (event `online`), antrean dikirim otomatis ke Supabase, lalu dashboard dimuat ulang.
+4. Tombol **Sinkronkan** memaksa percobaan kirim manual. Catatan yang gagal tetap di antrean dengan `attempts` dan `lastError`.
+
+---
+
+## 📈 Prediksi Perawatan & TCO
+
+Kartu **Prediksi Ganti Komponen & TCO** memakai riwayat odometer untuk menjawab "kapan komponen ini harus diganti?":
+
+- `computeKmPerDay` menghitung rata-rata km/hari dari titik odometer 90 hari terakhir (fallback ke seluruh riwayat) beserta tingkat keyakinan.
+- `predictDueDate` mengubah sisa kilometer tiap komponen menjadi tanggal perkiraan.
+- `summarizeTco` menghitung biaya total per km, rata-rata bulanan, proyeksi tahunan, dan porsi BBM vs servis.
+
+| Berkas | Fungsi |
+| --- | --- |
+| `js/utils/forecast.js` | Km/hari, tanggal prediksi, dan ringkasan TCO |
+| `js/controllers/dashboard/renderers.js` | Kartu prediksi + tile TCO |
+| `js/services/offline-queue.js` | Antrean catatan offline |
+| `js/services/notification-service.js` | Notifikasi browser dan dedupe harian |
+| `js/services/ocr-service.js` | Pemuat Tesseract.js dan pemanggilan OCR |
+| `js/utils/receipt-parser.js` | Ekstraksi field dari teks struk |
 
 ---
 

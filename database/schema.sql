@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS public.vehicles (
   tax_due_date DATE NULL,
   plate_due_date DATE NULL,
   whatsapp_number TEXT DEFAULT '',
+  telegram_chat_id TEXT DEFAULT '',
   oil_change_interval_months INTEGER NOT NULL DEFAULT 1 CHECK (oil_change_interval_months > 0),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -40,6 +41,7 @@ ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS current_odometer_km NUMERIC
 ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS tax_due_date DATE NULL;
 ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS plate_due_date DATE NULL;
 ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS whatsapp_number TEXT DEFAULT '';
+ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS telegram_chat_id TEXT DEFAULT '';
 ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS oil_change_interval_months INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT now();
 ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT now();

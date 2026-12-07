@@ -18,6 +18,8 @@ const REMINDER_KIND = "oil_change";
  *   provider: string,
  *   fonnteToken: string,
  *   callMeBotApiKey: string,
+ *   telegramBotToken: string,
+ *   telegramChatId: string,
  *   leadDays: number,
  *   overdueRepeatDays: number
  * }}
@@ -34,6 +36,8 @@ function readConfig() {
     provider: String(process.env.WHATSAPP_PROVIDER || "fonnte").trim().toLowerCase(),
     fonnteToken: String(process.env.WHATSAPP_API_TOKEN || process.env.FONNTE_TOKEN || ""),
     callMeBotApiKey: String(process.env.WHATSAPP_CALLMEBOT_APIKEY || ""),
+    telegramBotToken: String(process.env.TELEGRAM_BOT_TOKEN || ""),
+    telegramChatId: String(process.env.TELEGRAM_CHAT_ID || ""),
     leadDays:
       Number.isFinite(parsedLead) && parsedLead >= 0 ? Math.round(parsedLead) : DEFAULT_LEAD_DAYS,
     overdueRepeatDays:
@@ -79,7 +83,7 @@ async function supabaseGet(config, path) {
 async function fetchVehicles(config) {
   const rows = await supabaseGet(
     config,
-    "vehicles?select=id,name,plate_number,whatsapp_number,oil_change_interval_months&order=created_at.asc"
+    "vehicles?select=id,name,plate_number,whatsapp_number,telegram_chat_id,oil_change_interval_months&order=created_at.asc"
   );
   return Array.isArray(rows) ? rows : [];
 }
@@ -120,16 +124,17 @@ function groupLogsByVehicle(logs) {
  * @param {ReturnType<typeof readConfig>} config
  * @param {string} vehicleId
  * @param {string} dueDate
+ * @param {string} channel
  * @returns {Promise<{ stage: string | null, sentAt: string | null }>}
  */
-async function getLastDispatch(config, vehicleId, dueDate) {
+async function getLastDispatch(config, vehicleId, dueDate, channel) {
   const rows = await supabaseGet(
     config,
     `reminder_dispatch_log?select=stage,sent_at&vehicle_id=eq.${encodeURIComponent(
       vehicleId
     )}&reminder_kind=eq.${REMINDER_KIND}&due_date=eq.${encodeURIComponent(
       dueDate
-    )}&channel=eq.whatsapp&status=eq.sent&order=sent_at.desc&limit=1`
+    )}&channel=eq.${encodeURIComponent(channel)}&status=eq.sent&order=sent_at.desc&limit=1`
   );
 
   const row = Array.isArray(rows) ? rows[0] : null;
@@ -146,11 +151,12 @@ async function getLastDispatch(config, vehicleId, dueDate) {
  *   dueDate: string,
  *   stage: string,
  *   message: string,
- *   provider: string
+ *   provider: string,
+ *   channel: string
  * }} entry
  * @returns {Promise<void>}
  */
-async function recordDispatch(config, { vehicleId, dueDate, stage, message, provider }) {
+async function recordDispatch(config, { vehicleId, dueDate, stage, message, provider, channel }) {
   const res = await fetch(`${config.supabaseUrl}/rest/v1/reminder_dispatch_log`, {
     method: "POST",
     headers: {
@@ -163,7 +169,7 @@ async function recordDispatch(config, { vehicleId, dueDate, stage, message, prov
       reminder_kind: REMINDER_KIND,
       due_date: dueDate,
       stage,
-      channel: "whatsapp",
+      channel,
       status: "sent",
       provider,
       message
@@ -263,6 +269,62 @@ async function sendWhatsApp(config, target, message) {
 }
 
 /**
+ * @param {ReturnType<typeof readConfig>} config
+ * @param {string} chatId
+ * @param {string} message
+ * @returns {Promise<{ ok: boolean, status: string, error?: string }>}
+ */
+async function sendTelegram(config, chatId, message) {
+  if (!config.telegramBotToken) {
+    return {
+      ok: false,
+      status: "not_configured",
+      error: "TELEGRAM_BOT_TOKEN belum diisi."
+    };
+  }
+
+  try {
+    const res = await fetch(
+      `https://api.telegram.org/bot${config.telegramBotToken}/sendMessage`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text: message,
+          disable_web_page_preview: true
+        })
+      }
+    );
+
+    const detail = await res.text();
+    /** @type {any} */
+    let payload = null;
+    try {
+      payload = JSON.parse(detail);
+    } catch {
+      payload = null;
+    }
+
+    if (!res.ok || payload?.ok === false) {
+      return {
+        ok: false,
+        status: "failed",
+        error: `Telegram: ${payload?.description || detail.slice(0, 200) || `HTTP ${res.status}`}`
+      };
+    }
+
+    return { ok: true, status: "sent" };
+  } catch (err) {
+    return {
+      ok: false,
+      status: "failed",
+      error: err instanceof Error ? err.message : "Gagal menghubungi Telegram."
+    };
+  }
+}
+
+/**
  * Daily cron endpoint: checks every vehicle's monthly oil schedule and sends
  * the H-3 WhatsApp reminder once per due date.
  *
@@ -346,64 +408,108 @@ export default async function handler(req, res) {
         continue;
       }
 
-      const target = normalizeWhatsAppNumber(vehicle.whatsapp_number);
-      if (!target) {
-        entry.action = "no-whatsapp";
-        results.push(entry);
-        continue;
-      }
+      /** @type {{ channel: string, target: string }[]} */
+      const channels = [];
 
-      const lastDispatch = await getLastDispatch(config, String(vehicle.id), reminder.dueDate);
-      entry.lastStage = lastDispatch.stage;
+      const whatsappTarget = normalizeWhatsAppNumber(vehicle.whatsapp_number);
+      if (whatsappTarget) channels.push({ channel: "whatsapp", target: whatsappTarget });
 
-      if (
-        !shouldSendOilReminder({
-          stage: reminder.stage,
-          daysUntilDue: reminder.daysUntilDue,
-          lastSentStage: /** @type {any} */ (lastDispatch.stage),
-          lastSentAtIso: lastDispatch.sentAt,
-          todayIso,
-          repeatDays: config.overdueRepeatDays
-        })
-      ) {
-        entry.action = "already-sent";
+      const telegramTarget = String(
+        vehicle.telegram_chat_id || config.telegramChatId || ""
+      ).trim();
+      if (telegramTarget) channels.push({ channel: "telegram", target: telegramTarget });
+
+      if (!channels.length) {
+        entry.action = "no-channel";
         results.push(entry);
         continue;
       }
 
       const message = buildOilReminderMessage({ vehicle, reminder, todayIso });
       entry.message = message;
+      entry.channels = [];
 
-      if (dryRun) {
-        entry.action = "preview";
-        results.push(entry);
-        continue;
+      for (const { channel, target } of channels) {
+        /** @type {any} */
+        const channelEntry = { channel, action: "skipped" };
+
+        const lastDispatch = await getLastDispatch(
+          config,
+          String(vehicle.id),
+          reminder.dueDate,
+          channel
+        );
+        channelEntry.lastStage = lastDispatch.stage;
+
+        if (
+          !shouldSendOilReminder({
+            stage: reminder.stage,
+            daysUntilDue: reminder.daysUntilDue,
+            lastSentStage: /** @type {any} */ (lastDispatch.stage),
+            lastSentAtIso: lastDispatch.sentAt,
+            todayIso,
+            repeatDays: config.overdueRepeatDays
+          })
+        ) {
+          channelEntry.action = "already-sent";
+          entry.channels.push(channelEntry);
+          continue;
+        }
+
+        if (dryRun) {
+          channelEntry.action = "preview";
+          entry.channels.push(channelEntry);
+          continue;
+        }
+
+        const sendResult =
+          channel === "telegram"
+            ? await sendTelegram(config, target, message)
+            : await sendWhatsApp(config, target, message);
+
+        channelEntry.provider = channel === "telegram" ? "telegram" : config.provider;
+        channelEntry.sendStatus = sendResult.status;
+
+        if (!sendResult.ok) {
+          channelEntry.action = "failed";
+          channelEntry.error = sendResult.error;
+          entry.channels.push(channelEntry);
+          continue;
+        }
+
+        try {
+          await recordDispatch(config, {
+            vehicleId: String(vehicle.id),
+            dueDate: reminder.dueDate,
+            stage: String(reminder.stage),
+            message,
+            provider: channelEntry.provider,
+            channel
+          });
+          channelEntry.action = "sent";
+        } catch (err) {
+          channelEntry.action = "sent";
+          channelEntry.recordError =
+            err instanceof Error ? err.message : "Gagal mencatat pengingat.";
+        }
+
+        entry.channels.push(channelEntry);
       }
 
-      const sendResult = await sendWhatsApp(config, target, message);
-      entry.provider = config.provider;
-      entry.sendStatus = sendResult.status;
+      const channelActions = entry.channels.map((/** @type {any} */ item) => item.action);
+      entry.action = channelActions.includes("sent")
+        ? "sent"
+        : channelActions.includes("preview")
+          ? "preview"
+          : channelActions.includes("failed")
+            ? "failed"
+            : "already-sent";
 
-      if (!sendResult.ok) {
-        entry.action = "failed";
-        entry.error = sendResult.error;
-        results.push(entry);
-        continue;
-      }
-
-      try {
-        await recordDispatch(config, {
-          vehicleId: String(vehicle.id),
-          dueDate: reminder.dueDate,
-          stage: String(reminder.stage),
-          message,
-          provider: config.provider
-        });
-        entry.action = "sent";
-      } catch (err) {
-        entry.action = "sent";
-        entry.recordError = err instanceof Error ? err.message : "Gagal mencatat pengingat.";
-      }
+      const firstChannel = entry.channels[0];
+      entry.lastStage = firstChannel?.lastStage ?? null;
+      entry.sendStatus = firstChannel?.sendStatus;
+      entry.provider = firstChannel?.provider;
+      entry.error = entry.channels.find((/** @type {any} */ item) => item.error)?.error;
 
       results.push(entry);
     }

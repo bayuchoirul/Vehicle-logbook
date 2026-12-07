@@ -10,6 +10,8 @@ const ENV_KEYS = [
   "WHATSAPP_API_TOKEN",
   "FONNTE_TOKEN",
   "WHATSAPP_CALLMEBOT_APIKEY",
+  "TELEGRAM_BOT_TOKEN",
+  "TELEGRAM_CHAT_ID",
   "OIL_REMINDER_LEAD_DAYS"
 ];
 
@@ -83,6 +85,11 @@ function installFetch({ vehicles, logs, dispatchRows = [], onSend, onDispatch })
     if (target.includes("api.callmebot.com")) {
       onSend?.(target);
       return jsonResponse("ok");
+    }
+
+    if (target.includes("api.telegram.org")) {
+      onSend?.(String(init.body || ""));
+      return jsonResponse({ ok: true, result: { message_id: 1 } });
     }
 
     throw new Error(`Unexpected fetch: ${target}`);
@@ -304,7 +311,7 @@ test("cron does nothing before the H-3 window", async () => {
   }
 });
 
-test("cron skips vehicles without a WhatsApp number", async () => {
+test("cron skips vehicles without any reminder channel", async () => {
   resetEnv({ ...SUPABASE_ENV, WHATSAPP_PROVIDER: "fonnte", WHATSAPP_API_TOKEN: "token-abc" });
   const originalFetch = globalThis.fetch;
 
@@ -318,7 +325,77 @@ test("cron skips vehicles without a WhatsApp number", async () => {
     await handler({ method: "GET", query: { today: "2026-12-29" }, headers: {} }, res);
 
     assert.equal(res.statusCode, 200);
-    assert.equal(res.body.results[0].action, "no-whatsapp");
+    assert.equal(res.body.results[0].action, "no-channel");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("cron sends through Telegram when the vehicle has a chat id", async () => {
+  resetEnv({ ...SUPABASE_ENV, TELEGRAM_BOT_TOKEN: "bot-token" });
+  const originalFetch = globalThis.fetch;
+  const sentBodies = [];
+  const dispatches = [];
+
+  try {
+    installFetch({
+      vehicles: [{ ...vehicle, whatsapp_number: "", telegram_chat_id: "123456" }],
+      logs: [oilLog],
+      onSend: (body) => sentBodies.push(body),
+      onDispatch: (row) => dispatches.push(row)
+    });
+
+    const res = createMockRes();
+    await handler({ method: "GET", query: { today: "2026-12-29" }, headers: {} }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.sent, 1);
+    assert.equal(res.body.results[0].action, "sent");
+    assert.equal(res.body.results[0].channels[0].channel, "telegram");
+
+    assert.equal(sentBodies.length, 1);
+    const payload = JSON.parse(sentBodies[0]);
+    assert.equal(payload.chat_id, "123456");
+    assert.match(payload.text, /Jadwal ganti berikutnya: 01 Jan 2027/);
+
+    assert.equal(dispatches.length, 1);
+    assert.equal(dispatches[0].channel, "telegram");
+    assert.equal(dispatches[0].provider, "telegram");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("cron fans out to WhatsApp and Telegram and records each channel", async () => {
+  resetEnv({
+    ...SUPABASE_ENV,
+    WHATSAPP_PROVIDER: "fonnte",
+    WHATSAPP_API_TOKEN: "token-abc",
+    TELEGRAM_BOT_TOKEN: "bot-token"
+  });
+  const originalFetch = globalThis.fetch;
+  const dispatches = [];
+
+  try {
+    installFetch({
+      vehicles: [{ ...vehicle, telegram_chat_id: "123456" }],
+      logs: [oilLog],
+      onDispatch: (row) => dispatches.push(row)
+    });
+
+    const res = createMockRes();
+    await handler({ method: "GET", query: { today: "2026-12-29" }, headers: {} }, res);
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.sent, 1);
+    assert.deepEqual(
+      res.body.results[0].channels.map((item) => item.channel),
+      ["whatsapp", "telegram"]
+    );
+    assert.deepEqual(
+      dispatches.map((row) => row.channel),
+      ["whatsapp", "telegram"]
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }
