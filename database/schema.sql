@@ -645,3 +645,26 @@ SELECT 'maint' AS sumber, id, logged_at, odometer_km, NULL AS liters, total_cost
 FROM public.maintenance_logs
 WHERE vehicle_id = '60451307-366d-40d5-9ce0-5f003e429893'
 ORDER BY logged_at ASC;
+
+ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS whatsapp_number TEXT DEFAULT '';
+ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS telegram_chat_id TEXT DEFAULT '';
+ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS oil_change_interval_months INTEGER NOT NULL DEFAULT 1;
+
+CREATE TABLE IF NOT EXISTS public.reminder_dispatch_log (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  vehicle_id UUID NOT NULL REFERENCES public.vehicles(id) ON DELETE CASCADE,
+  reminder_kind TEXT NOT NULL DEFAULT 'oil_change',
+  due_date DATE NOT NULL,
+  channel TEXT NOT NULL DEFAULT 'whatsapp',
+  status TEXT NOT NULL DEFAULT 'sent' CHECK (status IN ('sent', 'failed', 'skipped')),
+  stage TEXT NOT NULL DEFAULT 'h3',
+  provider TEXT DEFAULT '',
+  message TEXT DEFAULT '',
+  error TEXT DEFAULT '',
+  sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (vehicle_id, reminder_kind, due_date, stage, channel)
+);
+
+ALTER TABLE public.reminder_dispatch_log ENABLE ROW LEVEL SECURITY;
+
+NOTIFY pgrst, 'reload schema';
