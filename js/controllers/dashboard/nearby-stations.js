@@ -54,6 +54,12 @@ export function createNearbyStationsController({ getFuelLogs, isAdmin, onQuickFi
       }
     }
 
+    const radiusEl = qs("#nearby-stations-radius");
+    if (radiusEl) {
+      radiusEl.textContent =
+        mode === "fallback" ? "Riwayat lokal" : mode === "live" ? "Radius 3 km" : "Radius 3 km";
+    }
+
     const gmapsLink = /** @type {HTMLAnchorElement | null} */ (qs("#link-nearby-gmaps"));
     if (gmapsLink) {
       gmapsLink.href = stations[0]?.mapsUrl || DEFAULT_GMAPS_URL;
@@ -109,31 +115,31 @@ export function createNearbyStationsController({ getFuelLogs, isAdmin, onQuickFi
           : "";
 
         return `
-        <div class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <div class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-1.5">
-              <span class="rounded-md px-2 py-0.5 text-[10px] font-bold ${badgeCls}">${escapeHtml(
+              <span class="rounded-md px-1.5 py-0.5 text-[10px] font-bold ${badgeCls}">${escapeHtml(
           station.brand
         )}</span>
-              <p class="text-sm font-semibold text-slate-900 break-words">${escapeHtml(
+              <p class="min-w-0 text-sm font-semibold text-slate-900 break-words">${escapeHtml(
                 station.name
               )}</p>
               ${
                 station.distanceLabel
-                  ? `<span class="rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${distBadgeCls}">${escapeHtml(
+                  ? `<span class="rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${distBadgeCls}">${escapeHtml(
                       station.distanceLabel
                     )}</span>`
                   : ""
               }
             </div>
-            <p class="mt-0.5 text-xs text-slate-500">${escapeHtml(metaSub)}</p>
+            <p class="mt-0.5 text-[11px] text-slate-500 break-words">${escapeHtml(metaSub)}</p>
           </div>
           <div class="flex shrink-0 items-center gap-2">
             <a
               href="${escapeHtml(station.mapsUrl)}"
               target="_blank"
               rel="noopener noreferrer"
-              class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition"
+              class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100"
             >
               Rute
             </a>

@@ -1,4 +1,5 @@
 import { getLocalTodayIso } from "../../utils/date.js";
+import { getVehicleMotorType } from "../../utils/component-rules.js";
 import { escapeHtml, qs } from "../../utils/dom.js";
 import {
   formatIDR,
@@ -42,6 +43,54 @@ export { renderRecentActivity } from "./views/activity.js";
 const IDLE_DAYS_NOTICE_THRESHOLD = 14;
 
 /**
+ * Renders the active-vehicle header that sits above the card grid.
+ *
+ * @param {import("../../types.js").Vehicle | null} vehicle
+ * @param {import("../../types.js").VehicleTelemetrySummary} telemetry
+ */
+function renderVehicleSummaryHeader(vehicle, telemetry) {
+  const nameEl = qs("#summary-vehicle-name");
+  const metaEl = qs("#summary-vehicle-meta");
+  const odoEl = qs("#summary-odometer");
+  const avgEl = qs("#summary-avg-kmpl");
+
+  if (nameEl) nameEl.textContent = vehicle?.name || "Belum ada kendaraan aktif";
+
+  if (odoEl) odoEl.textContent = `${formatNumber(telemetry.currentOdometer, 0)} km`;
+
+  if (avgEl) {
+    avgEl.textContent =
+      telemetry.avgKmPerLiter !== null
+        ? `${formatNumber(telemetry.avgKmPerLiter, 2)} km/L`
+        : "— km/L";
+  }
+
+  if (!metaEl) return;
+
+  if (!vehicle) {
+    metaEl.innerHTML = "";
+    return;
+  }
+
+  const motorType = getVehicleMotorType(vehicle);
+  const chips = [
+    motorType === "bebek" ? "Bebek" : "Matic",
+    vehicle.plate_number || "",
+    vehicle.fuel_type || "",
+    `Tangki ${formatLiters(vehicle.tank_capacity_liters ?? 3.7)}`
+  ].filter(Boolean);
+
+  metaEl.innerHTML = chips
+    .map(
+      (chip) =>
+        `<span class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">${escapeHtml(
+          chip
+        )}</span>`
+    )
+    .join("");
+}
+
+/**
  * Renders the top KPI cards and all analytics sections.
  *
  * @param {{
@@ -66,6 +115,8 @@ export function renderDashboardView({
     maintenanceLogs,
     getLocalTodayIso()
   );
+
+  renderVehicleSummaryHeader(vehicle, telemetry);
 
   const elOdo = qs("#kpi-odometer");
   const elDist = qs("#kpi-distance");
@@ -121,17 +172,10 @@ export function renderDashboardView({
 
   if (elMaintTotal) elMaintTotal.textContent = formatIDR(telemetry.totalMaintenanceCost);
   if (elMaintMeta) {
-    const maintPerKmText =
+    elMaintMeta.textContent =
       telemetry.maintCostPerKm !== null
         ? `${formatIDR(telemetry.maintCostPerKm)} / km`
         : "Rp — / km";
-    const totalPerKmText =
-      telemetry.totalCostPerKm !== null ? ` (${formatIDR(telemetry.totalCostPerKm)} / km)` : "";
-    elMaintMeta.innerHTML = `<span class="tabular-nums">${escapeHtml(
-      maintPerKmText
-    )} • Total: <strong class="text-slate-900 tabular-nums">${escapeHtml(
-      formatIDR(telemetry.totalSpend)
-    )}</strong>${escapeHtml(totalPerKmText)}</span>`;
   }
 
   const serviceRows = componentRules.length

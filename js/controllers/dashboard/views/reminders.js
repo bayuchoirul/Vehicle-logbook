@@ -198,17 +198,17 @@ export function renderMaintenanceForecast({
         row.status === "overdue" ? "overdue" : row.status === "due-soon" ? "due-soon" : "scheduled";
 
       return `
-        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 sm:flex-nowrap sm:gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 sm:flex-nowrap sm:gap-3">
           <div class="min-w-0 flex-1">
             <p class="text-sm font-semibold text-slate-800 break-words">${escapeHtml(
               row.categoryName
             )}</p>
-            <p class="text-xs text-slate-500 tabular-nums">Sisa ${formatNumber(
+            <p class="text-[11px] text-slate-500 tabular-nums">Sisa ${formatNumber(
               row.remainingKm ?? 0,
               0
             )} km • Perkiraan ${row.predictedDate ? formatDateID(row.predictedDate) : "—"}</p>
           </div>
-          ${statusBadge(tone, statusText)}
+          ${statusBadge(tone, statusText, "px-2 py-0.5 text-[11px]")}
         </div>
       `;
     })
@@ -272,13 +272,15 @@ export function renderServiceReminders(vehicle, maintenanceLogs, serviceRows, is
           : "";
 
       return `
-        <div class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <div class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
           <div class="min-w-0 flex-1">
             <p class="text-sm font-semibold text-slate-800 break-words">${escapeHtml(item.label)}</p>
-            <p class="text-xs text-slate-500">Jatuh tempo: ${escapeHtml(formatDateID(item.dueDate))}</p>
+            <p class="text-[11px] text-slate-500 tabular-nums">Jatuh tempo: ${escapeHtml(
+              formatDateID(item.dueDate)
+            )}</p>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-2 sm:shrink-0 sm:justify-end">
-            ${statusBadge(tone, statusText)}
+            ${statusBadge(tone, statusText, "px-2 py-0.5 text-[11px]")}
             ${actionBtnHtml}
           </div>
         </div>
@@ -294,16 +296,16 @@ export function renderServiceReminders(vehicle, maintenanceLogs, serviceRows, is
       if (row.nextDueDate) dueParts.push(formatDateID(row.nextDueDate));
 
       return `
-        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 sm:flex-nowrap sm:gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 sm:flex-nowrap sm:gap-3">
           <div class="min-w-0 flex-1">
             <p class="text-sm font-semibold text-slate-800 break-words">${escapeHtml(
               row.categoryName
             )}</p>
-            <p class="text-xs text-slate-500 tabular-nums">Target servis: ${escapeHtml(
+            <p class="text-[11px] text-slate-500 tabular-nums">Target servis: ${escapeHtml(
               dueParts.join(" • ") || "—"
             )}</p>
           </div>
-          ${statusBadge(row.status, formatServiceReminderStatus(row))}
+          ${statusBadge(row.status, formatServiceReminderStatus(row), "px-2 py-0.5 text-[11px]")}
         </div>
       `;
     })

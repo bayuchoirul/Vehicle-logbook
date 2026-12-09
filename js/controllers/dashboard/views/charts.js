@@ -85,17 +85,16 @@ export function renderEfficiencyTrend(vehicle, telemetry) {
       const barColor = isBest ? "bg-emerald-500" : "bg-sky-500";
       return `
         <div class="min-w-0 space-y-1">
-          <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-xs">
-            <span class="min-w-0 text-slate-600 tabular-nums">
-              ${escapeHtml(formatDateID(pt.logged_at))}
-              <span class="text-slate-400">(${formatNumber(pt.distance_km, 0)} km / ${formatLiters(
-                pt.liters_used
-              )})</span>
+          <div class="flex items-baseline justify-between gap-2">
+            <span class="min-w-0 truncate text-[11px] text-slate-500 tabular-nums">
+              ${escapeHtml(formatDateID(pt.logged_at))} · ${formatNumber(pt.distance_km, 0)} km ·
+              ${formatLiters(pt.liters_used)}
             </span>
-            <span class="shrink-0 font-bold tabular-nums ${
+            <span class="shrink-0 text-xs font-bold tabular-nums ${
               isBest ? "text-emerald-700" : "text-slate-900"
             }">
-              ${formatNumber(pt.km_per_liter, 2)} km/L
+              ${formatNumber(pt.km_per_liter, 2)}
+              <span class="text-[10px] font-semibold text-slate-400">km/L</span>
             </span>
           </div>
           <div class="h-2 w-full overflow-hidden rounded-full bg-slate-100">
@@ -115,28 +114,44 @@ export function renderFuelBrandBreakdown(fuelLogs) {
   if (!container) return;
 
   const rows = summarizeFuelBrandBreakdown(fuelLogs);
+  const totalEl = qs("#fuel-brand-total");
+
   if (!rows.length) {
+    if (totalEl) totalEl.textContent = "Belum ada data";
     container.innerHTML = `<p class="text-sm text-slate-500">Belum ada data pengisian BBM.</p>`;
     return;
   }
 
+  const totalCost = rows.reduce((acc, row) => acc + row.totalCost, 0);
+  const totalLiters = rows.reduce((acc, row) => acc + row.totalLiters, 0);
+
+  if (totalEl) {
+    totalEl.textContent = `${rows.length} produk • ${formatLiters(totalLiters)}`;
+  }
+
   container.innerHTML = rows
-    .map(
-      (row) => `
-      <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 sm:flex-nowrap sm:gap-3">
-        <div class="min-w-0 flex-1">
-          <p class="text-sm font-semibold text-slate-900 break-words">${escapeHtml(row.brand)}</p>
-          <p class="text-xs text-slate-500 tabular-nums break-words">
-            ${row.fillCount}x isi • ${formatLiters(row.totalLiters)} • Rata-rata ${escapeHtml(
-              formatIDR(row.avgPricePerLiter)
-            )}/L
-          </p>
+    .map((row) => {
+      const costPct = totalCost > 0 ? Math.round((row.totalCost / totalCost) * 100) : 0;
+      const literPct = totalLiters > 0 ? Math.round((row.totalLiters / totalLiters) * 100) : 0;
+      return `
+      <div class="min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
+        <div class="flex items-baseline justify-between gap-2">
+          <p class="min-w-0 truncate text-sm font-semibold text-slate-900">${escapeHtml(row.brand)}</p>
+          <p class="shrink-0 text-sm font-bold text-slate-900 tabular-nums">${escapeHtml(
+            formatIDR(row.totalCost)
+          )}</p>
         </div>
-        <p class="shrink-0 text-sm font-bold text-slate-900 tabular-nums">${escapeHtml(
-          formatIDR(row.totalCost)
-        )}</p>
+        <div class="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
+          <div class="h-full rounded-full bg-sky-500 transition-all" style="width: ${costPct}%"></div>
+        </div>
+        <div class="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-slate-500 tabular-nums">
+          <span>${costPct}% biaya • ${literPct}% volume</span>
+          <span>${row.fillCount}x isi • ${formatLiters(row.totalLiters)} • ${escapeHtml(
+            formatIDR(row.avgPricePerLiter)
+          )}/L</span>
+        </div>
       </div>
-    `
-    )
+    `;
+    })
     .join("");
 }

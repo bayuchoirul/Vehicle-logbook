@@ -191,8 +191,9 @@ test("renderFuelConsumptionBody renders monthly, brand, insight and segment rows
   assert.match(html, /37,50 km\/L/);
   assert.match(html, /Efisiensi membaik/);
   assert.match(html, /Jarak satu tangki ~167 km/);
-  assert.match(html, /10 Okt 2026/);
-  assert.match(html, /Segmen Full-to-Full Terakhir/);
+  assert.match(html, /2 Nov 2026/);
+  assert.match(html, /Ringkasan Segmen Full-to-Full/);
+  assert.doesNotMatch(html, /<table/);
   assert.match(html, /167 km/);
 });
 

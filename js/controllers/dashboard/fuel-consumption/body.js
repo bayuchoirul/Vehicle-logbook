@@ -103,56 +103,37 @@ function renderInsights(insights) {
 }
 
 /**
+ * Compact full-to-full segment summary. The per-segment table was removed from
+ * the dashboard because the trend card already plots the same series.
+ *
  * @param {any[]} segments
  * @returns {string}
  */
-function renderSegments(segments) {
+function renderSegmentSummary(segments) {
   if (!segments.length) {
     return `<p class="text-xs text-slate-500">Belum ada segmen full-to-full yang bisa dihitung.</p>`;
   }
 
-  const rows = segments
-    .slice(-MAX_SEGMENTS_SHOWN)
-    .reverse()
-    .map(
-      (seg) => `
-      <tr class="border-b border-slate-100 last:border-0">
-        <td class="py-2 pr-2 text-[11px] text-slate-600 tabular-nums whitespace-nowrap">${escapeHtml(
-          formatDateID(seg.end_date)
-        )}</td>
-        <td class="py-2 pr-2 text-right text-[11px] text-slate-700 tabular-nums">${escapeHtml(
-          formatNumber(seg.distance_km, 0)
-        )}</td>
-        <td class="py-2 pr-2 text-right text-[11px] text-slate-700 tabular-nums">${escapeHtml(
-          formatNumber(seg.liters, 2)
-        )}</td>
-        <td class="py-2 pr-2 text-right text-[11px] font-bold text-sky-700 tabular-nums">${escapeHtml(
-          formatNumber(seg.km_per_liter, 2)
-        )}</td>
-        <td class="py-2 text-right text-[11px] text-slate-700 tabular-nums">${escapeHtml(
-          formatIDR(seg.cost_per_km)
-        )}</td>
-      </tr>
-    `
-    )
-    .join("");
+  const recent = segments.slice(-MAX_SEGMENTS_SHOWN);
+  const values = recent.map((seg) => Number(seg.km_per_liter) || 0);
+  const best = Math.max(...values);
+  const worst = Math.min(...values);
+  const last = recent[recent.length - 1];
 
-  return `
-    <div class="overflow-x-auto">
-      <table class="w-full min-w-[420px] border-collapse text-left">
-        <thead>
-          <tr class="border-b border-slate-200 text-[10px] uppercase tracking-wide text-slate-500">
-            <th class="py-1.5 pr-2 font-semibold">Tanggal</th>
-            <th class="py-1.5 pr-2 text-right font-semibold">Km</th>
-            <th class="py-1.5 pr-2 text-right font-semibold">Liter</th>
-            <th class="py-1.5 pr-2 text-right font-semibold">km/L</th>
-            <th class="py-1.5 text-right font-semibold">Rp/km</th>
-          </tr>
-        </thead>
-        <tbody>${rows}</tbody>
-      </table>
-    </div>
-  `;
+  const tiles = [
+    { label: "Segmen", value: `${segments.length}x` },
+    { label: "Terbaik", value: `${formatNumber(best, 2)} km/L` },
+    { label: "Terendah", value: `${formatNumber(worst, 2)} km/L` },
+    {
+      label: "Terakhir",
+      value: `${formatNumber(last.km_per_liter, 2)} km/L`,
+      hint: formatDateID(last.end_date)
+    }
+  ];
+
+  return `<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">${tiles
+    .map((tile) => statTile(tile))
+    .join("")}</div>`;
 }
 
 /**
@@ -258,12 +239,12 @@ export function renderFuelConsumptionBody(report) {
     <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
       <div class="rounded-xl border border-slate-200 bg-white p-3 lg:col-span-2">
         <div class="flex items-center justify-between gap-2">
-          <p class="text-[11px] font-semibold text-slate-600">Segmen Full-to-Full Terakhir</p>
+          <p class="text-[11px] font-semibold text-slate-600">Ringkasan Segmen Full-to-Full</p>
           <span class="text-[10px] text-slate-500 tabular-nums">${escapeHtml(
             `${(report.segments || []).length} segmen`
           )}</span>
         </div>
-        <div class="mt-2">${renderSegments(report.segments || [])}</div>
+        <div class="mt-2">${renderSegmentSummary(report.segments || [])}</div>
       </div>
 
       <div class="rounded-xl border border-slate-200 bg-white p-3">
