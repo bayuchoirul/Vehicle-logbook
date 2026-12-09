@@ -1,5 +1,5 @@
 import { createFuelLog } from "../../../services/vehicle-service.js";
-import { getLocalTodayIso } from "../../../utils/date.js";
+import { extractIsoDate, getLocalTodayIso } from "../../../utils/date.js";
 import {
   closeModal,
   createModalSubmitHandler,
@@ -28,7 +28,7 @@ export function registerFuelDialog(
   { openAddVehicleModal }
 ) {
   /**
-   * @param {{ stationName?: string, fuelHint?: string }} [prefill]
+   * @param {{ stationName?: string, fuelHint?: string, date?: string }} [prefill]
    */
   const openFuelModal = (prefill = {}) => {
     if (!ensureAdminOrToast()) return;
@@ -55,7 +55,7 @@ export function registerFuelDialog(
     const selectedProduct =
       defaultFuel?.product_name || lastFuel?.fuel_brand || active.fuel_type || "Pertamax";
 
-    setInputValue("#fuel-date", getLocalTodayIso());
+    setInputValue("#fuel-date", extractIsoDate(prefill.date) || getLocalTodayIso());
     setInputValue("#fuel-odometer", String(telemetry.currentOdometer || ""));
     renderFuelSelectOptions(
       /** @type {HTMLSelectElement | null} */ (qs("#fuel-brand")),

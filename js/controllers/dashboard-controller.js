@@ -64,6 +64,9 @@ const state = {
 /** @type {ReturnType<typeof createNearbyStationsController> | null} */
 let nearbyStations = null;
 
+/** @type {ReturnType<typeof registerDashboardModals> | null} */
+let dashboardDialogs = null;
+
 const offlineSync = createOfflineSyncController({
   onSynced: () => loadActiveVehicleData()
 });
@@ -248,6 +251,8 @@ function bindDashboardEvents() {
     }
   });
 
+  dashboardDialogs = { openFuelModal, openMaintModalWithRule, openPayTaxModal };
+
   qs("#btn-refresh-fuel-consumption")?.addEventListener("click", () => {
     void renderFuelConsumptionSection({
       vehicle: getActiveVehicle(),
@@ -373,6 +378,37 @@ function bindDashboardEvents() {
   bindNotificationButton({ onEnabled: renderDashboard });
 }
 
+/**
+ * Opens a dialog requested by a deep link from the log calendar
+ * (`?add=fuel|maint&date=YYYY-MM-DD&rule=<id>` or `?pay=tax|plate`).
+ */
+function applyUrlIntent() {
+  const params = new URLSearchParams(window.location.search);
+  const add = params.get("add");
+  const pay = params.get("pay");
+  if (!add && !pay) return;
+
+  const date = params.get("date") || "";
+  const rule = params.get("rule") || "";
+  window.history.replaceState(null, "", window.location.pathname);
+
+  if (!dashboardDialogs) return;
+
+  if (add === "fuel") {
+    dashboardDialogs.openFuelModal({ date });
+    return;
+  }
+
+  if (add === "maint") {
+    dashboardDialogs.openMaintModalWithRule(rule || undefined, { date });
+    return;
+  }
+
+  if (pay === "tax" || pay === "plate") {
+    dashboardDialogs.openPayTaxModal(pay);
+  }
+}
+
 async function initDashboard() {
   const authError = consumeUrlAuthError();
   if (authError) {
@@ -407,6 +443,7 @@ async function initDashboard() {
     renderVehicleSelector();
     await loadActiveVehicleData();
     await offlineSync.sync({ silent: true });
+    applyUrlIntent();
   } catch (err) {
     if (err instanceof Error && err.message === "AUTH_REDIRECT") return;
     showToast(err instanceof Error ? err.message : "Gagal memuat dashboard.", "error");

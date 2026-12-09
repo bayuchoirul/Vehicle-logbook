@@ -1,6 +1,6 @@
 import { createMaintenanceLog } from "../../../services/vehicle-service.js";
 import { filterRulesByVehicleType } from "../../../utils/component-rules.js";
-import { getLocalTodayIso } from "../../../utils/date.js";
+import { extractIsoDate, getLocalTodayIso } from "../../../utils/date.js";
 import {
   closeModal,
   createModalSubmitHandler,
@@ -30,8 +30,9 @@ export function registerMaintDialog(
 ) {
   /**
    * @param {string} [preselectedRuleId]
+   * @param {{ date?: string }} [options]
    */
-  const openMaintModalWithRule = (preselectedRuleId) => {
+  const openMaintModalWithRule = (preselectedRuleId, options = {}) => {
     if (!ensureAdminOrToast()) return;
     const active = getActiveVehicle();
     if (!active) {
@@ -52,7 +53,7 @@ export function registerMaintDialog(
     renderMaintCategoryOptions(applicableRules, preselectedRuleId);
 
     const lastMaint = state.maintenanceLogs[0];
-    setInputValue("#maint-date", getLocalTodayIso());
+    setInputValue("#maint-date", extractIsoDate(options.date) || getLocalTodayIso());
     setInputValue("#maint-odometer", String(telemetry.currentOdometer || ""));
     setInputValue("#maint-next-due", "");
 

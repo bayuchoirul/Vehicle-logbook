@@ -61,6 +61,25 @@
             Log Servis (0)
           </button>
         </div>
+
+        <div class="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+          <button
+            id="view-mode-list"
+            type="button"
+            aria-pressed="true"
+            class="rounded-lg bg-white px-3 py-1.5 text-slate-900 shadow-xs"
+          >
+            List
+          </button>
+          <button
+            id="view-mode-calendar"
+            type="button"
+            aria-pressed="false"
+            class="rounded-lg px-3 py-1.5 text-slate-600 hover:text-slate-900"
+          >
+            Kalender
+          </button>
+        </div>
       </div>
 
       <input
@@ -72,10 +91,55 @@
     </section>
 
     <!-- List Card -->
-    <section class="rounded-2xl border border-slate-200 bg-white px-5 py-2 shadow-xs">
+    <section id="logs-list-view" class="rounded-2xl border border-slate-200 bg-white px-5 py-2 shadow-xs">
       <div id="logs-list-container" class="divide-y divide-slate-100"></div>
     </section>
+
+    <!-- Calendar Card -->
+    <section id="logs-calendar-view" class="hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5"></section>
   </main>
+
+  <!-- Modal: Tambah Log dengan Tanggal Terisi -->
+  <div
+    id="modal-add-log-date"
+    data-modal-backdrop
+    class="fixed inset-0 z-40 hidden items-end justify-center overflow-y-auto bg-slate-900/50 p-2.5 sm:items-center sm:p-4"
+  >
+    <div class="w-full max-w-sm rounded-2xl bg-white p-4 shadow-xl sm:p-6">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="text-base font-bold text-slate-900">Tambah Log</h3>
+        <button type="button" data-close-modal="modal-add-log-date" class="rounded-lg p-1 text-xl leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700">&times;</button>
+      </div>
+      <p class="mt-1 text-xs text-slate-500">Tanggal terisi otomatis dari kalender. Pilih jenis catatan.</p>
+      <div class="mt-4">
+        <label class="mb-1 block text-xs font-medium text-slate-700">Tanggal</label>
+        <input id="add-log-date" type="date" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm" />
+      </div>
+      <div class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <button
+          type="button"
+          id="btn-add-log-fuel"
+          class="w-full rounded-xl bg-sky-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-sky-700"
+        >
+          Catat BBM
+        </button>
+        <button
+          type="button"
+          id="btn-add-log-maint"
+          class="w-full rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-semibold text-white hover:bg-amber-600"
+        >
+          Catat Servis
+        </button>
+      </div>
+      <button
+        type="button"
+        data-close-modal="modal-add-log-date"
+        class="mt-2 w-full rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+      >
+        Batal
+      </button>
+    </div>
+  </div>
 
   <!-- Modal: Edit Log BBM (Admin Only) -->
   <div
