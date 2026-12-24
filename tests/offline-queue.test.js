@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   clearQueue,
+  removeQueueItem,
   enqueueLog,
   flushQueue,
   isNetworkError,
@@ -107,6 +108,75 @@ test("flushQueue keeps failed items with attempt count and error", async () => {
     assert.equal(queue.length, 1);
     assert.equal(queue[0].attempts, 1);
     assert.match(String(queue[0].lastError), /Gagal menyimpan/);
+  } finally {
+    cleanup();
+  }
+});
+
+test("removeQueueItem drops only the requested entry", () => {
+  installStorage();
+
+  try {
+    clearQueue();
+    const first = enqueueLog({ kind: "fuel", payload: { total_cost: 1000 }, loggedAt: "2026-12-07" });
+    enqueueLog({ kind: "fuel", payload: { total_cost: 2000 }, loggedAt: "2026-12-08" });
+
+    assert.equal(removeQueueItem(first.id), true);
+    assert.equal(queueSize(), 1);
+    assert.equal(listQueue()[0].payload.total_cost, 2000);
+
+    assert.equal(removeQueueItem("does-not-exist"), false);
+    assert.equal(queueSize(), 1);
+  } finally {
+    cleanup();
+  }
+});
+
+test("flushQueue never runs twice at the same time", async () => {
+  installStorage();
+
+  try {
+    clearQueue();
+    enqueueLog({ kind: "fuel", payload: { total_cost: 1000 }, loggedAt: "2026-12-07" });
+
+    let calls = 0;
+    const createFuelLog = async () => {
+      calls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    };
+
+    const [first, second] = await Promise.all([
+      flushQueue({ createFuelLog, createMaintenanceLog: async () => {} }),
+      flushQueue({ createFuelLog, createMaintenanceLog: async () => {} })
+    ]);
+
+    assert.equal(calls, 1, "the second call must reuse the in-flight flush");
+    assert.equal(first.synced, 1);
+    assert.equal(second.synced, 1);
+    assert.equal(queueSize(), 0);
+  } finally {
+    cleanup();
+  }
+});
+
+test("flushQueue can run again after the previous flush settles", async () => {
+  installStorage();
+
+  try {
+    clearQueue();
+    enqueueLog({ kind: "fuel", payload: { total_cost: 1000 }, loggedAt: "2026-12-07" });
+
+    let calls = 0;
+    const createFuelLog = async () => {
+      calls += 1;
+    };
+
+    await flushQueue({ createFuelLog, createMaintenanceLog: async () => {} });
+    enqueueLog({ kind: "fuel", payload: { total_cost: 2000 }, loggedAt: "2026-12-08" });
+    await flushQueue({ createFuelLog, createMaintenanceLog: async () => {} });
+
+    assert.equal(calls, 2);
+    assert.equal(queueSize(), 0);
   } finally {
     cleanup();
   }

@@ -196,6 +196,28 @@ initThemeToggle({
   metaThemeColor: document.querySelector('meta[name="theme-color"]')
 });
 
+// ?queue=1 seeds the offline queue so the pending panel can be inspected.
+if (new URLSearchParams(location.search).get("queue") === "1") {
+  const { enqueueLog } = await import("../js/services/offline-queue.js");
+  const { createOfflineSyncController } = await import(
+    "../js/controllers/dashboard/offline-sync.js"
+  );
+
+  enqueueLog({
+    kind: "fuel",
+    payload: { fuel_brand: "Pertalite", total_cost: 46500, station_name: "Pertamina Cinere" },
+    loggedAt: "2026-12-24"
+  });
+  enqueueLog({
+    kind: "fuel",
+    payload: { fuel_brand: "Pertamax", total_cost: 63000, station_name: "Shell Fatmawati" },
+    loggedAt: "2026-12-23"
+  });
+
+  const controller = createOfflineSyncController({ onSynced: async () => {} });
+  controller.renderBanner();
+}
+
 // ?theme=dark|light forces a theme for screenshot checks.
 const forcedTheme = new URLSearchParams(location.search).get("theme");
 if (forcedTheme === "dark" || forcedTheme === "light") {

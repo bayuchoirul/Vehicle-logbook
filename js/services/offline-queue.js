@@ -100,6 +100,20 @@ export function clearQueue() {
 }
 
 /**
+ * Drops a single queued item, e.g. when the user discards a bad entry.
+ *
+ * @param {string} id
+ * @returns {boolean} true when an item was removed
+ */
+export function removeQueueItem(id) {
+  const queue = listQueue();
+  const next = queue.filter((item) => item.id !== id);
+  if (next.length === queue.length) return false;
+  writeQueue(next);
+  return true;
+}
+
+/**
  * True when an error came from the network rather than from validation.
  *
  * @param {unknown} err
@@ -128,6 +142,15 @@ export function isNetworkError(err) {
 }
 
 /**
+ * Guards against overlapping flushes. The `online` event, the manual button and
+ * the startup sync can all fire at once; without this the same queued row would
+ * be inserted twice.
+ *
+ * @type {Promise<{ synced: number, failed: number, remaining: number }> | null}
+ */
+let flushInFlight = null;
+
+/**
  * Pushes queued logs to Supabase, keeping anything that still fails.
  *
  * @param {{
@@ -136,7 +159,24 @@ export function isNetworkError(err) {
  * }} handlers
  * @returns {Promise<{ synced: number, failed: number, remaining: number }>}
  */
-export async function flushQueue({ createFuelLog, createMaintenanceLog }) {
+export function flushQueue(handlers) {
+  if (flushInFlight) return flushInFlight;
+
+  flushInFlight = runFlush(handlers).finally(() => {
+    flushInFlight = null;
+  });
+
+  return flushInFlight;
+}
+
+/**
+ * @param {{
+ *   createFuelLog: (payload: any) => Promise<any>,
+ *   createMaintenanceLog: (payload: any) => Promise<any>
+ * }} handlers
+ * @returns {Promise<{ synced: number, failed: number, remaining: number }>}
+ */
+async function runFlush({ createFuelLog, createMaintenanceLog }) {
   const queue = listQueue();
   if (!queue.length) return { synced: 0, failed: 0, remaining: 0 };
 
