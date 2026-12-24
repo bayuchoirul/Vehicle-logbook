@@ -81,7 +81,7 @@ test("flushQueue syncs every item and empties the queue", async () => {
       createMaintenanceLog: async (payload) => maintCalls.push(payload)
     });
 
-    assert.deepEqual(result, { synced: 2, failed: 0, remaining: 0 });
+    assert.deepEqual(result, { synced: 2, failed: 0, remaining: 0, blocked: 0 });
     assert.equal(fuelCalls.length, 1);
     assert.equal(maintCalls.length, 1);
     assert.equal(queueSize(), 0);
@@ -108,7 +108,7 @@ test("flushQueue syncs queued trips through createTrip", async () => {
       createTrip: async (payload) => tripCalls.push(payload)
     });
 
-    assert.deepEqual(result, { synced: 1, failed: 0, remaining: 0 });
+    assert.deepEqual(result, { synced: 1, failed: 0, remaining: 0, blocked: 0 });
     assert.equal(tripCalls.length, 1);
     assert.equal(tripCalls[0].origin, "Rumah");
     assert.equal(tripCalls[0].distance_km, 18.5);
@@ -156,7 +156,7 @@ test("flushQueue keeps failed items with attempt count and error", async () => {
       createMaintenanceLog: async () => {}
     });
 
-    assert.deepEqual(result, { synced: 0, failed: 1, remaining: 1 });
+    assert.deepEqual(result, { synced: 0, failed: 1, remaining: 1, blocked: 0 });
     const queue = listQueue();
     assert.equal(queue.length, 1);
     assert.equal(queue[0].attempts, 1);
@@ -326,6 +326,44 @@ test("saveOrQueue reports a plain success without queueing", async () => {
 
     assert.deepEqual(result, { queued: false });
     assert.equal(queueSize(), 0);
+  } finally {
+    cleanup();
+  }
+});
+
+test("flushQueue flags a schema-cache failure without burning attempts", async () => {
+  installStorage();
+
+  try {
+    clearQueue();
+    enqueueLog({
+      kind: "trip",
+      payload: { origin: "SPBU Krukut", destination: "Rumah Andara", distance_km: 94 },
+      loggedAt: "2026-12-24"
+    });
+
+    const handlers = {
+      createFuelLog: async () => {},
+      createMaintenanceLog: async () => {},
+      createTrip: async () => {
+        throw serviceError(
+          "PGRST205",
+          "Could not find the table 'public.trips' in the schema cache"
+        );
+      }
+    };
+
+    const first = await flushQueue(handlers);
+    assert.deepEqual(first, { synced: 0, failed: 1, remaining: 1, blocked: 1 });
+
+    const queued = listQueue()[0];
+    assert.equal(queued.blockedBy, "schema-cache");
+    assert.equal(queued.attempts, 0, "a stale cache must not count as a failed attempt");
+
+    // A second sync must not inflate the attempt counter either.
+    const second = await flushQueue(handlers);
+    assert.equal(second.blocked, 1);
+    assert.equal(listQueue()[0].attempts, 0);
   } finally {
     cleanup();
   }

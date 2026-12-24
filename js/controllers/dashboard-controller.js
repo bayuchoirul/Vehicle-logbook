@@ -1,5 +1,6 @@
 import { isAdminUser, requireAuth, signOut } from "../services/auth-service.js";
 import {
+  deleteTrip,
   listFuelLogs,
   listFuelPrices,
   listMaintenanceLogs,
@@ -41,7 +42,11 @@ import { bindNotificationButton } from "./dashboard/notifications.js";
 import { createOfflineSyncController } from "./dashboard/offline-sync.js";
 import { bindReceiptScanner } from "./dashboard/receipt-scan.js";
 import { notifyDashboardReminders } from "./dashboard/reminder-notifications.js";
-import { renderDashboardView, updateMaintIntervalHint } from "./dashboard/renderers.js";
+import {
+  bindTripTabs,
+  renderDashboardView,
+  updateMaintIntervalHint
+} from "./dashboard/renderers.js";
 
 /**
  * Dashboard composition root: owns shared state, loads vehicle data and wires
@@ -359,6 +364,29 @@ function bindDashboardEvents() {
 
   qs("#maint-odometer")?.addEventListener("input", updateMaintIntervalHint);
   qs("#maint-date")?.addEventListener("change", updateMaintIntervalHint);
+
+  // Trip history: delete a recorded journey straight from the Riwayat tab.
+  bindTripTabs();
+  qs("#trip-history")?.addEventListener("click", (event) => {
+    const target = /** @type {HTMLElement | null} */ (event.target);
+    const button = target?.closest?.("[data-trip-delete]");
+    if (!button) return;
+
+    const tripId = button.getAttribute("data-trip-delete");
+    if (!tripId) return;
+    if (!ensureAdminOrToast()) return;
+    if (!window.confirm("Hapus perjalanan ini? Tindakan tidak bisa dibatalkan.")) return;
+
+    void (async () => {
+      try {
+        await deleteTrip(tripId);
+        showToast("Perjalanan dihapus.", "success");
+        await loadActiveVehicleData();
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Gagal menghapus perjalanan.", "error");
+      }
+    })();
+  });
 
   qs("#btn-apply-maint-interval")?.addEventListener("click", () => {
     const hintBox = /** @type {HTMLElement | null} */ (qs("#maint-interval-hint"));

@@ -40,7 +40,7 @@ export {
   renderMonthlyChart
 } from "./views/charts.js";
 export { renderRecentActivity } from "./views/activity.js";
-export { renderTrips } from "./views/trips.js";
+export { renderTrips, bindTripTabs } from "./views/trips.js";
 
 const IDLE_DAYS_NOTICE_THRESHOLD = 14;
 

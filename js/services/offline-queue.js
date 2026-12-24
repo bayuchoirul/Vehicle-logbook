@@ -1,3 +1,5 @@
+import { isSchemaCacheError } from "./vehicle/shared.js";
+
 const STORAGE_KEY = "vehicle_logbook_offline_queue_v1";
 
 /**
@@ -9,6 +11,7 @@ const STORAGE_KEY = "vehicle_logbook_offline_queue_v1";
  * @property {string} queuedAt
  * @property {number} attempts
  * @property {string} [lastError]
+ * @property {"schema-cache"} [blockedBy]
  */
 
 /** @type {Set<(queue: QueuedLog[]) => void>} */
@@ -146,7 +149,7 @@ export function isNetworkError(err) {
  * the startup sync can all fire at once; without this the same queued row would
  * be inserted twice.
  *
- * @type {Promise<{ synced: number, failed: number, remaining: number }> | null}
+ * @type {Promise<{ synced: number, failed: number, remaining: number, blocked: number }> | null}
  */
 let flushInFlight = null;
 
@@ -158,7 +161,7 @@ let flushInFlight = null;
  *   createMaintenanceLog: (payload: any) => Promise<any>,
  *   createTrip?: (payload: any) => Promise<any>
  * }} handlers
- * @returns {Promise<{ synced: number, failed: number, remaining: number }>}
+ * @returns {Promise<{ synced: number, failed: number, remaining: number, blocked: number }>}
  */
 export function flushQueue(handlers) {
   if (flushInFlight) return flushInFlight;
@@ -176,16 +179,17 @@ export function flushQueue(handlers) {
  *   createMaintenanceLog: (payload: any) => Promise<any>,
  *   createTrip?: (payload: any) => Promise<any>
  * }} handlers
- * @returns {Promise<{ synced: number, failed: number, remaining: number }>}
+ * @returns {Promise<{ synced: number, failed: number, remaining: number, blocked: number }>}
  */
 async function runFlush({ createFuelLog, createMaintenanceLog, createTrip }) {
   const queue = listQueue();
-  if (!queue.length) return { synced: 0, failed: 0, remaining: 0 };
+  if (!queue.length) return { synced: 0, failed: 0, remaining: 0, blocked: 0 };
 
   /** @type {QueuedLog[]} */
   const remaining = [];
   let synced = 0;
   let failed = 0;
+  let blocked = 0;
 
   for (const item of queue) {
     try {
@@ -200,14 +204,23 @@ async function runFlush({ createFuelLog, createMaintenanceLog, createTrip }) {
       synced += 1;
     } catch (err) {
       failed += 1;
+      // A stale PostgREST schema cache is not the entry's fault: retrying will
+      // never help until the cache is reloaded, so it must not burn attempts or
+      // look like a data error. It is flagged instead, and the UI explains the
+      // one action that fixes it.
+      const blockedByCache = isSchemaCacheError(
+        /** @type {any} */ (err)?.cause ?? err
+      );
+      if (blockedByCache) blocked += 1;
       remaining.push({
         ...item,
-        attempts: Number(item.attempts || 0) + 1,
+        attempts: blockedByCache ? Number(item.attempts || 0) : Number(item.attempts || 0) + 1,
+        blockedBy: blockedByCache ? "schema-cache" : undefined,
         lastError: err instanceof Error ? err.message : "Gagal sinkronisasi."
       });
     }
   }
 
   writeQueue(remaining);
-  return { synced, failed, remaining: remaining.length };
+  return { synced, failed, remaining: remaining.length, blocked };
 }

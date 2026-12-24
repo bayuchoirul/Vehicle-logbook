@@ -38,10 +38,16 @@ function describeItem(item) {
   const cost = Number(payload.total_cost) || 0;
   const date = item.loggedAt ? formatDateID(item.loggedAt) : "—";
   const attempts = Number(item.attempts) || 0;
+  const blocked = item.blockedBy === "schema-cache";
   const meta =
     item.kind === "trip"
       ? `${Number(payload.distance_km) || 0} km`
       : formatIDR(cost);
+  const statusLabel = blocked
+    ? "Menunggu cache PostgREST"
+    : attempts > 0
+      ? `${attempts}x gagal`
+      : "";
 
   return `
     <li class="flex items-start justify-between gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-2 dark:border-slate-800 dark:bg-slate-900">
@@ -54,7 +60,7 @@ function describeItem(item) {
         </div>
         <p class="mt-0.5 text-[10px] text-slate-500 tabular-nums dark:text-slate-400">
           ${escapeHtml(date)} • ${escapeHtml(meta)}${
-            attempts > 0 ? ` • ${attempts}x gagal` : ""
+            statusLabel ? ` • ${escapeHtml(statusLabel)}` : ""
           }
         </p>
         ${
@@ -137,6 +143,13 @@ export function createOfflineSyncController({ onSynced }) {
     if (result.synced > 0) {
       await onSynced();
       showToast(`${result.synced} catatan offline berhasil disinkronkan.`, "success");
+    } else if (result.blocked > 0) {
+      // The table exists; PostgREST just has not reloaded its schema cache.
+      showToast(
+        `${result.blocked} catatan tertahan karena cache PostgREST belum memuat tabel. ` +
+          "Jalankan NOTIFY pgrst, 'reload schema'; di Supabase SQL Editor, lalu tekan Sinkronkan lagi.",
+        "error"
+      );
     } else if (result.failed > 0 && !silent) {
       showToast(`Sinkronisasi gagal untuk ${result.failed} catatan. Coba lagi nanti.`, "error");
     }

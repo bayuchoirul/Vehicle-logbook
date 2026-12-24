@@ -56,6 +56,7 @@
  * @property {number | null} [odometer_start]
  * @property {number | null} [odometer_end]
  * @property {string | null} [notes]
+ * @property {string} [created_at]
  */
 
 /**

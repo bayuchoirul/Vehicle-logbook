@@ -386,8 +386,42 @@
         </div>
 
         <div id="trip-summary" class="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4"></div>
-        <div id="trip-trend" class="mt-3 space-y-1.5"></div>
-        <div id="trip-list" class="mt-3 divide-y divide-slate-100 dark:divide-slate-800"></div>
+
+        <!-- Tab: Ringkasan (tren) vs Riwayat (semua perjalanan) -->
+        <div class="mt-3 flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800" role="tablist" aria-label="Tampilan perjalanan">
+          <button
+            type="button"
+            role="tab"
+            id="trip-tab-summary"
+            data-trip-tab="summary"
+            aria-selected="true"
+            aria-controls="trip-panel-summary"
+            class="flex-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition aria-selected:bg-white aria-selected:text-slate-900 aria-selected:shadow-xs dark:text-slate-300 dark:aria-selected:bg-slate-900 dark:aria-selected:text-slate-50"
+          >
+            Ringkasan
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="trip-tab-history"
+            data-trip-tab="history"
+            aria-selected="false"
+            aria-controls="trip-panel-history"
+            class="flex-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition aria-selected:bg-white aria-selected:text-slate-900 aria-selected:shadow-xs dark:text-slate-300 dark:aria-selected:bg-slate-900 dark:aria-selected:text-slate-50"
+          >
+            Riwayat
+            <span id="trip-history-count" class="ml-1 rounded-md bg-indigo-100 px-1 text-[10px] font-bold text-indigo-700 tabular-nums dark:bg-indigo-500/20 dark:text-indigo-300">0</span>
+          </button>
+        </div>
+
+        <div id="trip-panel-summary" role="tabpanel" aria-labelledby="trip-tab-summary">
+          <div id="trip-trend" class="mt-3 space-y-1.5"></div>
+          <div id="trip-list" class="mt-3 divide-y divide-slate-100 dark:divide-slate-800"></div>
+        </div>
+
+        <div id="trip-panel-history" role="tabpanel" aria-labelledby="trip-tab-history" class="hidden">
+          <div id="trip-history" class="mt-3 divide-y divide-slate-100 dark:divide-slate-800"></div>
+        </div>
       </section>
 
       <!-- Fuel consumption analytics -->
