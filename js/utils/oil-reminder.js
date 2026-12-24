@@ -6,6 +6,7 @@ import {
   formatDateID,
   getLocalTodayIso
 } from "./date.js";
+import { formatNumber } from "./format.js";
 
 const OIL_CHANGE_INTERVAL_MONTHS = 1;
 export const OIL_REMINDER_LEAD_DAYS = 3;
@@ -269,7 +270,7 @@ export function buildOilReminderMessage({ vehicle = null, reminder, todayIso = g
   }
 
   if (reminder.lastChangeOdometer > 0) {
-    lines.push(`Odometer saat ganti terakhir: ${reminder.lastChangeOdometer.toLocaleString("id-ID")} km`);
+    lines.push(`Odometer saat ganti terakhir: ${formatNumber(reminder.lastChangeOdometer, 0)} km`);
   }
 
   const action =

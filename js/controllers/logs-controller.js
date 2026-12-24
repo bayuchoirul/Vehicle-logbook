@@ -2,8 +2,7 @@ import { isAdminUser, requireAuth, signOut } from "../services/auth-service.js";
 import {
   deleteFuelLog,
   deleteMaintenanceLog,
-  listFuelLogs,
-  listMaintenanceLogs,
+  loadActiveVehicleLogs,
   listVehicleComponentRules,
   listVehicles,
   updateFuelLog,
@@ -32,6 +31,8 @@ import {
   showToast
 } from "../utils/dom.js";
 import { buildLogTimeline, groupTimelineByMonth } from "../utils/log-timeline.js";
+import { ensureAdmin } from "../utils/admin-guard.js";
+import { createVehiclePageState } from "../utils/page-state.js";
 import { buildMaintenanceForecast, computeKmPerDay } from "../utils/forecast.js";
 import {
   MAINTENANCE_CATEGORIES,
@@ -51,28 +52,17 @@ import {
 import { summarizeRuleServiceReminders } from "../utils/service-reminders.js";
 
 const state = {
-  isAdmin: false,
-  /** @type {import("../types.js").Vehicle[]} */
-  vehicles: [],
-  activeVehicleId: "",
+  ...createVehiclePageState(),
   viewMode: /** @type {"list" | "calendar"} */ ("list"),
   currentMonth: getLocalTodayIso().slice(0, 7),
   /** @type {string | null} */
   selectedDate: null,
   showReminders: true,
-  searchQuery: "",
-  /** @type {import("../types.js").VehicleComponentRule[]} */
-  componentRules: [],
-  /** @type {import("../types.js").FuelLog[]} */
-  fuelLogs: [],
-  /** @type {import("../types.js").MaintenanceLog[]} */
-  maintenanceLogs: []
+  searchQuery: ""
 };
 
 function ensureAdminOrToast(actionLabel) {
-  if (state.isAdmin) return true;
-  showToast(`Hanya user Admin yang dapat ${actionLabel}.`, "error");
-  return false;
+  return ensureAdmin(state.isAdmin, `Hanya user Admin yang dapat ${actionLabel}.`);
 }
 
 /**
@@ -432,34 +422,14 @@ async function loadLogsForActiveVehicle() {
   }
 
   saveActiveVehicleId(state.activeVehicleId);
-  const [fuelResult, maintResult] = await Promise.allSettled([
-    listFuelLogs(state.activeVehicleId),
-    listMaintenanceLogs(state.activeVehicleId)
-  ]);
+  const { fuelLogs, maintenanceLogs, fuelError, maintenanceError } =
+    await loadActiveVehicleLogs(state.activeVehicleId);
 
-  if (fuelResult.status === "fulfilled") {
-    state.fuelLogs = fuelResult.value;
-  } else {
-    state.fuelLogs = [];
-    showToast(
-      fuelResult.reason instanceof Error
-        ? fuelResult.reason.message
-        : "Gagal memuat log BBM.",
-      "error"
-    );
-  }
+  state.fuelLogs = fuelLogs;
+  state.maintenanceLogs = maintenanceLogs;
 
-  if (maintResult.status === "fulfilled") {
-    state.maintenanceLogs = maintResult.value;
-  } else {
-    state.maintenanceLogs = [];
-    showToast(
-      maintResult.reason instanceof Error
-        ? maintResult.reason.message
-        : "Gagal memuat log servis.",
-      "error"
-    );
-  }
+  if (fuelError) showToast(fuelError.message || "Gagal memuat log BBM.", "error");
+  if (maintenanceError) showToast(maintenanceError.message || "Gagal memuat log servis.", "error");
 
   renderLogs();
 }

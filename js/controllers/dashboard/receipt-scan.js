@@ -1,5 +1,6 @@
 import { qs, showToast } from "../../utils/dom.js";
 import { getLocalTodayIso } from "../../utils/date.js";
+import { formatIDR } from "../../utils/format.js";
 import { parseFuelReceipt, parseWorkshopReceipt } from "../../utils/receipt-parser.js";
 import { recognizeReceiptImage } from "../../services/ocr-service.js";
 
@@ -96,7 +97,7 @@ function applyWorkshopReceipt(text, statusSelector) {
 
   setScanStatus(
     statusSelector,
-    `Total ${parsed.totalCost.toLocaleString("id-ID")} • kategori ${parsed.category} (keyakinan ${parsed.confidence}%).`,
+    `Total ${formatIDR(parsed.totalCost)} • kategori ${parsed.category} (keyakinan ${parsed.confidence}%).`,
     "success"
   );
 }

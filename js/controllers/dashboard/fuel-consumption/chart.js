@@ -1,7 +1,7 @@
 /**
- * Axis-based SVG line chart for the fuel efficiency trend. The plain sparkline
- * stays available for compact spots; this one adds gridlines, y-axis labels and
- * an average reference line so the numbers can be read off the chart.
+ * Axis-based SVG line chart for the fuel efficiency trend. Adds gridlines,
+ * y-axis labels and an average reference line so the numbers can be read off
+ * the chart.
  *
  * @module controllers/dashboard/fuel-consumption/chart
  */
@@ -27,6 +27,7 @@ const DEFAULT_PADDING = { top: 12, right: 12, bottom: 22, left: 34 };
  * @property {string} linePath
  * @property {string} areaPath
  * @property {Array<{ value: number, y: number }>} ticks
+ * @property {(value: number) => number} yForValue
  */
 
 /**
@@ -86,21 +87,9 @@ export function buildChartGeometry(values, options = {}) {
     points,
     linePath,
     areaPath,
-    ticks
+    ticks,
+    yForValue: (value) => padding.top + innerHeight - ((value - min) / span) * innerHeight
   };
-}
-
-/**
- * @param {number} value
- * @param {number} min
- * @param {number} max
- * @param {number} height
- * @param {number} top
- * @returns {number}
- */
-function valueToY(value, min, max, height, top) {
-  const span = max - min || 1;
-  return top + height - ((value - min) / span) * height;
 }
 
 /**
@@ -122,8 +111,8 @@ export function renderTrendChart(segments, options = {}) {
     return `<p class="text-xs text-slate-500">Butuh minimal dua segmen full-to-full untuk melihat tren.</p>`;
   }
 
-  const { width, height, padding, min, max, points, linePath, areaPath, ticks } = geometry;
-  const innerHeight = height - padding.top - padding.bottom;
+  const { width, height, padding, min, max, points, linePath, areaPath, ticks, yForValue } =
+    geometry;
   const last = points[points.length - 1];
   const rising = last.value >= points[0].value;
   const stroke = rising ? "#059669" : "#e11d48";
@@ -132,7 +121,7 @@ export function renderTrendChart(segments, options = {}) {
   const averageLine =
     Number.isFinite(average) && average >= min && average <= max
       ? (() => {
-          const y = valueToY(average, min, max, innerHeight, padding.top);
+          const y = yForValue(average);
           return `
             <line x1="${padding.left}" y1="${y.toFixed(1)}" x2="${(width - padding.right).toFixed(
               1

@@ -82,6 +82,28 @@ function miniStat(label, value, hint = "") {
 }
 
 /**
+ * One analysis card: bordered white panel with a small section title.
+ *
+ * @param {string} title
+ * @param {string} body
+ * @param {{ extraClass?: string, headerExtra?: string }} [options]
+ * @returns {string}
+ */
+function card(title, body, options = {}) {
+  const extraClass = options.extraClass || "";
+  const headerExtra = options.headerExtra || "";
+  return `
+    <div class="rounded-xl border border-slate-200 bg-white p-3 ${extraClass}">
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-[11px] font-semibold text-slate-600">${escapeHtml(title)}</p>
+        ${headerExtra}
+      </div>
+      ${body}
+    </div>
+  `;
+}
+
+/**
  * @param {any[]} monthly
  * @returns {string}
  */
@@ -568,6 +590,50 @@ function renderAnomalies(anomalies) {
 }
 
 /**
+ * Projection rows: range per tank, days per tank, and cost horizons.
+ *
+ * @param {any} projection
+ * @param {any} summary
+ * @returns {string}
+ */
+function renderProjection(projection, summary) {
+  const rows = [
+    [
+      "Jarak per tangki",
+      projection.estimated_range_km === null || projection.estimated_range_km === undefined
+        ? "—"
+        : `${formatNumber(projection.estimated_range_km, 0)} km`
+    ],
+    [
+      "Hari per tangki",
+      projection.days_per_tank === null || projection.days_per_tank === undefined
+        ? "—"
+        : `${formatNumber(projection.days_per_tank, 1)} hari`
+    ],
+    ["Biaya per bulan", money(projection.avg_monthly_cost)],
+    ["Biaya per hari", money(projection.cost_per_day)],
+    ["Estimasi per tahun", money(projection.estimated_yearly_cost)],
+    [
+      "Harga rata-rata",
+      summary.avg_price_per_liter === null || summary.avg_price_per_liter === undefined
+        ? "—"
+        : `${formatIDR(summary.avg_price_per_liter)}/L`
+    ]
+  ];
+
+  return `<dl class="mt-2 space-y-1.5 text-[11px]">${rows
+    .map(
+      ([label, value]) => `
+        <div class="flex items-center justify-between gap-2">
+          <dt class="text-slate-500">${escapeHtml(String(label))}</dt>
+          <dd class="font-bold text-slate-900 tabular-nums">${escapeHtml(String(value))}</dd>
+        </div>
+      `
+    )
+    .join("")}</dl>`;
+}
+
+/**
  * Renders the whole analysis body.
  *
  * @param {any} report
@@ -654,128 +720,45 @@ export function renderFuelConsumptionBody(report) {
     </div>
 
     <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
-      <div class="rounded-xl border border-slate-200 bg-white p-3">
-        <p class="text-[11px] font-semibold text-slate-600">Perbandingan Periode</p>
-        ${renderComparison(report.comparison || {})}
-      </div>
-
-      <div class="rounded-xl border border-slate-200 bg-white p-3">
-        <p class="text-[11px] font-semibold text-slate-600">Konsistensi Konsumsi</p>
-        ${renderConsistency(report.consistency || {})}
-      </div>
-
-      <div class="rounded-xl border border-slate-200 bg-white p-3">
-        <p class="text-[11px] font-semibold text-slate-600">Distribusi km/L</p>
-        ${renderDistribution(report.distribution || {})}
-      </div>
+      ${card("Perbandingan Periode", renderComparison(report.comparison || {}))}
+      ${card("Konsistensi Konsumsi", renderConsistency(report.consistency || {}))}
+      ${card("Distribusi km/L", renderDistribution(report.distribution || {}))}
     </div>
 
     <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <div class="rounded-xl border border-slate-200 bg-white p-3">
-        <p class="text-[11px] font-semibold text-slate-600">Pengeluaran Bulanan</p>
-        <div class="mt-2 space-y-1.5">${renderMonthlyBars(report.monthly || [])}</div>
-      </div>
-
-      <div class="rounded-xl border border-slate-200 bg-white p-3">
-        <p class="text-[11px] font-semibold text-slate-600">Efisiensi per Merek BBM</p>
-        <div class="mt-2 space-y-1.5">${renderBrands(report.brands || [], kmPerLiter)}</div>
-      </div>
+      ${card("Pengeluaran Bulanan", `<div class="mt-2 space-y-1.5">${renderMonthlyBars(report.monthly || [])}</div>`)}
+      ${card(
+        "Efisiensi per Merek BBM",
+        `<div class="mt-2 space-y-1.5">${renderBrands(report.brands || [], kmPerLiter)}</div>`
+      )}
     </div>
 
     <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
-      <div class="rounded-xl border border-slate-200 bg-white p-3">
-        <p class="text-[11px] font-semibold text-slate-600">Tren Harga per Liter</p>
-        ${renderPriceTrend(report.price_trend || {})}
-      </div>
-
-      <div class="rounded-xl border border-slate-200 bg-white p-3">
-        <p class="text-[11px] font-semibold text-slate-600">Profil per Hari</p>
-        ${renderWeekday(report.weekday || [])}
-      </div>
-
-      <div class="rounded-xl border border-slate-200 bg-white p-3">
-        <p class="text-[11px] font-semibold text-slate-600">Temuan Otomatis</p>
-        <ul class="mt-2 space-y-2">${renderInsights(report.insights || [])}</ul>
-      </div>
+      ${card("Tren Harga per Liter", renderPriceTrend(report.price_trend || {}))}
+      ${card("Profil per Hari", renderWeekday(report.weekday || []))}
+      ${card("Temuan Otomatis", `<ul class="mt-2 space-y-2">${renderInsights(report.insights || [])}</ul>`)}
     </div>
 
     <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
-      <div class="rounded-xl border border-slate-200 bg-white p-3 lg:col-span-2">
-        <div class="flex items-center justify-between gap-2">
-          <p class="text-[11px] font-semibold text-slate-600">Ringkasan Segmen Full-to-Full</p>
-          <span class="text-[10px] text-slate-500 tabular-nums">${escapeHtml(
+      ${card(
+        "Ringkasan Segmen Full-to-Full",
+        `<div class="mt-2">${renderSegmentSummary(report.segments || [])}</div>`,
+        {
+          extraClass: "lg:col-span-2",
+          headerExtra: `<span class="text-[10px] text-slate-500 tabular-nums">${escapeHtml(
             `${(report.segments || []).length} segmen`
-          )}</span>
-        </div>
-        <div class="mt-2">${renderSegmentSummary(report.segments || [])}</div>
-      </div>
-
-      <div class="rounded-xl border border-slate-200 bg-white p-3">
-        <p class="text-[11px] font-semibold text-slate-600">Proyeksi</p>
-        <dl class="mt-2 space-y-1.5 text-[11px]">
-          <div class="flex items-center justify-between gap-2">
-            <dt class="text-slate-500">Jarak per tangki</dt>
-            <dd class="font-bold text-slate-900 tabular-nums">${
-              projection.estimated_range_km === null
-                ? "—"
-                : `${escapeHtml(formatNumber(projection.estimated_range_km, 0))} km`
-            }</dd>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <dt class="text-slate-500">Hari per tangki</dt>
-            <dd class="font-bold text-slate-900 tabular-nums">${
-              projection.days_per_tank === null || projection.days_per_tank === undefined
-                ? "—"
-                : `${escapeHtml(formatNumber(projection.days_per_tank, 1))} hari`
-            }</dd>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <dt class="text-slate-500">Biaya per bulan</dt>
-            <dd class="font-bold text-slate-900 tabular-nums">${
-              projection.avg_monthly_cost === null ? "—" : escapeHtml(formatIDR(projection.avg_monthly_cost))
-            }</dd>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <dt class="text-slate-500">Biaya per hari</dt>
-            <dd class="font-bold text-slate-900 tabular-nums">${
-              projection.cost_per_day === null || projection.cost_per_day === undefined
-                ? "—"
-                : escapeHtml(formatIDR(projection.cost_per_day))
-            }</dd>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <dt class="text-slate-500">Estimasi per tahun</dt>
-            <dd class="font-bold text-slate-900 tabular-nums">${
-              projection.estimated_yearly_cost === null
-                ? "—"
-                : escapeHtml(formatIDR(projection.estimated_yearly_cost))
-            }</dd>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <dt class="text-slate-500">Harga rata-rata</dt>
-            <dd class="font-bold text-slate-900 tabular-nums">${
-              summary.avg_price_per_liter === null
-                ? "—"
-                : `${escapeHtml(formatIDR(summary.avg_price_per_liter))}/L`
-            }</dd>
-          </div>
-        </dl>
-      </div>
+          )}</span>`
+        }
+      )}
+      ${card("Proyeksi", renderProjection(projection, summary))}
     </div>
 
     <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
-      <div class="rounded-xl border border-slate-200 bg-white p-3 lg:col-span-2">
-        <div class="flex items-center justify-between gap-2">
-          <p class="text-[11px] font-semibold text-slate-600">Rincian Segmen</p>
-          <span class="text-[10px] text-slate-500 tabular-nums">terbaru di atas</span>
-        </div>
-        ${renderSegmentTable(report.segments || [], efficiency)}
-      </div>
-
-      <div class="rounded-xl border border-slate-200 bg-white p-3">
-        <p class="text-[11px] font-semibold text-slate-600">Segmen Menyimpang</p>
-        ${renderAnomalies(report.anomalies || [])}
-      </div>
+      ${card("Rincian Segmen", renderSegmentTable(report.segments || [], efficiency), {
+        extraClass: "lg:col-span-2",
+        headerExtra: `<span class="text-[10px] text-slate-500 tabular-nums">terbaru di atas</span>`
+      })}
+      ${card("Segmen Menyimpang", renderAnomalies(report.anomalies || []))}
     </div>
   `;
 }

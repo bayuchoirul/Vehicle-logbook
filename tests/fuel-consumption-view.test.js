@@ -16,7 +16,7 @@ globalThis.document = /** @type {any} */ ({
   body: { appendChild() {} }
 });
 
-const { buildCacheKey, buildSparklinePath, renderFuelConsumptionBody } = await import(
+const { buildCacheKey, renderFuelConsumptionBody } = await import(
   "../js/controllers/dashboard/fuel-consumption.js"
 );
 
@@ -137,21 +137,6 @@ function report(overrides = {}) {
     ...overrides
   };
 }
-
-test("buildSparklinePath maps values into a proportional polyline", () => {
-  const path = buildSparklinePath([10, 20, 30], 100, 40);
-
-  assert.match(path, /^M0\.0,/);
-  assert.equal((path.match(/L/g) || []).length, 2);
-  assert.equal((path.match(/M/g) || []).length, 1);
-
-  const ys = [...path.matchAll(/,([\d.]+)/g)].map((m) => Number(m[1]));
-  assert.ok(ys[0] > ys[1] && ys[1] > ys[2], "higher values must sit higher on the chart");
-});
-
-test("buildSparklinePath returns an empty string without values", () => {
-  assert.equal(buildSparklinePath([]), "");
-});
 
 test("buildCacheKey is stable for identical logs and changes when a log changes", () => {
   const logs = [

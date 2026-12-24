@@ -8,6 +8,8 @@ import {
   updateVehicle
 } from "../services/vehicle-service.js";
 import { getVehicleMotorType, inferMotorType } from "../utils/component-rules.js";
+import { ensureAdmin } from "../utils/admin-guard.js";
+import { createVehiclePageState } from "../utils/page-state.js";
 import { getLocalTodayIso } from "../utils/date.js";
 import {
   bindModalDismissHandlers,
@@ -46,19 +48,10 @@ import { renderDashboardView, updateMaintIntervalHint } from "./dashboard/render
  */
 
 const state = {
-  isAdmin: false,
-  /** @type {import("../types.js").Vehicle[]} */
-  vehicles: [],
-  activeVehicleId: "",
+  ...createVehiclePageState(),
   /** @type {import("../types.js").FuelPriceOption[]} */
   fuelPrices: [],
-  /** @type {import("../types.js").VehicleComponentRule[]} */
-  componentRules: [],
-  selectedReportMonth: "",
-  /** @type {import("../types.js").FuelLog[]} */
-  fuelLogs: [],
-  /** @type {import("../types.js").MaintenanceLog[]} */
-  maintenanceLogs: []
+  selectedReportMonth: ""
 };
 
 /** @type {ReturnType<typeof createNearbyStationsController> | null} */
@@ -76,9 +69,7 @@ function getActiveVehicle() {
 }
 
 function ensureAdminOrToast() {
-  if (state.isAdmin) return true;
-  showToast("Akses ditolak: hanya user Admin yang dapat mengubah data.", "error");
-  return false;
+  return ensureAdmin(state.isAdmin, "Akses ditolak: hanya user Admin yang dapat mengubah data.");
 }
 
 function applyAdminAccessUI() {

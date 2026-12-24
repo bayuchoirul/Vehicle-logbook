@@ -76,7 +76,6 @@ vehicle-logbook/
 │   │   │   ├── fuel-consumption/  # Kartu analisis BBM dari endpoint Python
 │   │   │   │   ├── cache.js               # Cache analisis per kendaraan
 │   │   │   │   ├── api.js                 # Klien endpoint /api/fuel-consumption
-│   │   │   │   ├── sparkline.js           # Geometri & markup tren km/L
 │   │   │   │   ├── chart.js               # Grafik SVG beraksis + garis rata-rata
 │   │   │   │   └── body.js                # Markup laporan analisis
 │   │   │   ├── fuel-consumption.js # Section + status + re-export
@@ -106,6 +105,7 @@ vehicle-logbook/
 │   │   │   ├── vehicles.js        # CRUD kendaraan
 │   │   │   ├── fuel-logs.js       # CRUD catatan BBM
 │   │   │   ├── maintenance-logs.js # CRUD catatan servis
+│   │   │   ├── active-logs.js     # Muat log BBM + servis sekali jalan (allSettled)
 │   │   │   └── catalog.js         # Harga BBM & katalog aturan komponen
 │   │   ├── auth-service.js
 │   │   ├── nearby-station-service.js  # Klien pencarian SPBU + fallback riwayat
@@ -123,11 +123,13 @@ vehicle-logbook/
 │       │   ├── fuel.js            # Ekstraksi struk SPBU
 │       │   └── workshop.js        # Ekstraksi nota bengkel
 │       ├── component-rules.js     # Inferensi tipe motor & evaluasi keausan komponen
+│       ├── admin-guard.js         # Gerbang akses Admin bersama antar halaman
 │       ├── date.js                # Helper kalender & format tanggal Indonesia
 │       ├── dom.js
 │       ├── forecast.js            # Km/hari, prediksi tanggal ganti & TCO
 │       ├── format.js              # formatIDR/formatNumber/parseNumericInput
 │       ├── log-timeline.js        # Gabungan log BBM + servis jadi satu timeline kronologis
+│       ├── page-state.js          # Bentuk state bersama halaman ber-scope kendaraan
 │       ├── metrics.js             # Telemetri, belanja bulanan, merek BBM (barrel)
 │       ├── monthly-report.js      # Ringkasan, teks & CSV laporan bulanan
 │       ├── oil-reminder.js        # Jadwal oli bulanan + pengingat H-3 WhatsApp
@@ -155,6 +157,7 @@ vehicle-logbook/
 │   ├── oil-reminder.test.js         # Unit test jadwal oli bulanan & H-3
 │   ├── receipt-parser.test.js       # Unit test parser struk BBM & bengkel
 │   ├── service-reminders.test.js    # Unit test pengingat servis dari riwayat log
+│   ├── shared-state.test.js         # Unit test guard admin & factory state bersama
 │   ├── station-finder.test.js       # Unit test pencarian SPBU
 │   └── ui-tokens.test.js            # Unit test palet status
 ├── index.html                     # Dashboard utama

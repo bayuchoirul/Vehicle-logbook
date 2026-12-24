@@ -1,16 +1,15 @@
 import { isAdminUser, requireAuth, signOut } from "../services/auth-service.js";
 import {
-  listFuelLogs,
-  listMaintenanceLogs,
+  loadActiveVehicleLogs,
   listVehicleComponentRules,
   listVehicles
 } from "../services/vehicle-service.js";
 import {
   BADGE_LABELS_ID,
-  filterRulesByVehicleType,
-  getVehicleMotorType
+  filterRulesByVehicleType
 } from "../utils/component-rules.js";
 import { getLocalTodayIso } from "../utils/date.js";
+import { createVehiclePageState } from "../utils/page-state.js";
 import {
   escapeHtml,
   populateVehicleSelect,
@@ -37,16 +36,7 @@ import {
 } from "./components/rules-view.js";
 
 const state = {
-  isAdmin: false,
-  /** @type {import("../types.js").Vehicle[]} */
-  vehicles: [],
-  activeVehicleId: "",
-  /** @type {import("../types.js").VehicleComponentRule[]} */
-  componentRules: [],
-  /** @type {import("../types.js").FuelLog[]} */
-  fuelLogs: [],
-  /** @type {import("../types.js").MaintenanceLog[]} */
-  maintenanceLogs: [],
+  ...createVehiclePageState(),
   selectedBadgeFilter: "ALL"
 };
 
@@ -247,18 +237,16 @@ async function loadActiveVehicleData() {
   }
 
   saveActiveVehicleId(state.activeVehicleId);
-  const [fuelResult, maintResult] = await Promise.allSettled([
-    listFuelLogs(state.activeVehicleId),
-    listMaintenanceLogs(state.activeVehicleId)
-  ]);
+  const { fuelLogs, maintenanceLogs, fuelError, maintenanceError } =
+    await loadActiveVehicleLogs(state.activeVehicleId);
 
-  state.fuelLogs = fuelResult.status === "fulfilled" ? fuelResult.value : [];
-  state.maintenanceLogs = maintResult.status === "fulfilled" ? maintResult.value : [];
+  state.fuelLogs = fuelLogs;
+  state.maintenanceLogs = maintenanceLogs;
 
-  if (fuelResult.status === "rejected") {
+  if (fuelError) {
     showToast("Gagal memuat log BBM. Pengingat berbasis KM mungkin tidak lengkap.", "info");
   }
-  if (maintResult.status === "rejected") {
+  if (maintenanceError) {
     showToast("Gagal memuat log servis. Pengingat tidak dapat dihitung.", "error");
   }
 

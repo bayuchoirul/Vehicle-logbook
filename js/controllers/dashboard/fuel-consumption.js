@@ -5,13 +5,12 @@ import { renderFuelConsumptionBody } from "./fuel-consumption/body.js";
 
 /**
  * Fuel consumption card. Implementation lives in `./fuel-consumption/`:
- * cache, endpoint client, sparkline and report markup.
+ * cache, endpoint client, axis chart and report markup.
  *
  * @module controllers/dashboard/fuel-consumption
  */
 
 export { buildCacheKey } from "./fuel-consumption/cache.js";
-export { buildSparklinePath } from "./fuel-consumption/sparkline.js";
 export { buildChartGeometry, renderTrendChart } from "./fuel-consumption/chart.js";
 export { renderFuelConsumptionBody } from "./fuel-consumption/body.js";
 
