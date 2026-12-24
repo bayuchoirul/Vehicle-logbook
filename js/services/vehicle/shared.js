@@ -40,9 +40,68 @@ const SUPABASE_ERROR_HINTS = new Map([
   ["23514", "Nilai tidak lolos aturan validasi database."],
   ["42703", "Kolom belum ada di database. Jalankan database/schema.sql."],
   ["PGRST204", "Kolom belum ada di database. Jalankan database/schema.sql."],
-  ["PGRST205", "Tabel belum ada di database. Jalankan database/schema.sql."],
+  [
+    "PGRST205",
+    "Tabel ada di database tetapi belum terdaftar di schema cache PostgREST. " +
+      "Jalankan di Supabase SQL Editor: NOTIFY pgrst, 'reload schema';"
+  ],
   ["PGRST301", "Sesi login sudah berakhir. Silakan masuk ulang."]
 ]);
+
+/**
+ * True when PostgREST cannot see a table/column because its schema cache is
+ * stale. The object usually exists in Postgres already, so telling the user to
+ * re-run schema.sql would be misleading.
+ *
+ * @param {any} error
+ * @returns {boolean}
+ */
+export function isSchemaCacheError(error) {
+  if (!error) return false;
+  if (String(error?.code || "").trim() === "PGRST205") return true;
+
+  const message = String(error?.message || "").toLowerCase();
+  return (
+    message.includes("schema cache") ||
+    message.includes("could not find the table") ||
+    message.includes("could not find the relation")
+  );
+}
+
+/**
+ * @param {number} ms
+ * @returns {Promise<void>}
+ */
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Runs a Supabase query, retrying once when PostgREST reports a stale schema
+ * cache. A cache reload triggered by `NOTIFY pgrst` lands a moment later, so a
+ * short retry turns a hard failure into a successful save.
+ *
+ * @template T
+ * @param {() => PromiseLike<{ data: T, error: any }>} run
+ * @param {{ attempts?: number, delayMs?: number }} [options]
+ * @returns {Promise<T>}
+ */
+export async function withSchemaCacheRetry(run, options = {}) {
+  const attempts = options.attempts ?? 2;
+  const delayMs = options.delayMs ?? 1200;
+  let lastError = null;
+
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    const { data, error } = await run();
+    if (!error) return data;
+
+    lastError = error;
+    if (!isSchemaCacheError(error) || attempt === attempts) break;
+    await sleep(delayMs);
+  }
+
+  throw toServiceError(lastError);
+}
 
 /**
  * Converts a Supabase/PostgREST error (a plain object) into a real `Error` that

@@ -8,13 +8,19 @@ import {
 } from "./columns.js";
 import {
   getAuthenticatedUserId,
+  isSchemaCacheError,
   sanitizeOptionalText,
-  toServiceError,
-  unwrap
+  withSchemaCacheRetry
 } from "./shared.js";
 
 /**
  * Trip CRUD: point A to point B records used for fuel-consumption trends.
+ *
+ * Every write goes through `withSchemaCacheRetry`, because PostgREST can answer
+ * PGRST205 ("Could not find the table 'public.trips' in the schema cache") for a
+ * table that already exists in Postgres — the cache simply has not been reloaded
+ * yet. Retrying once after a short delay lets the save succeed instead of
+ * failing the dialog.
  *
  * @module services/vehicle/trips
  */
@@ -43,12 +49,31 @@ export function resetTripColumnCache() {
 }
 
 /**
+ * Runs a trips query, retrying on a stale PostgREST schema cache and dropping
+ * the cached column probe so the next attempt re-reads the live schema.
+ *
+ * @template T
+ * @param {() => PromiseLike<{ data: T, error: any }>} run
+ * @returns {Promise<T>}
+ */
+async function runTripQuery(run) {
+  try {
+    return await withSchemaCacheRetry(run);
+  } catch (error) {
+    if (isSchemaCacheError(/** @type {any} */ (error)?.cause ?? error)) {
+      resetTripColumnCache();
+    }
+    throw error;
+  }
+}
+
+/**
  * @param {string} vehicleId
  * @returns {Promise<import("../../types.js").Trip[]>}
  */
 export async function listTrips(vehicleId) {
   const supabase = await getSupabaseClient();
-  const data = await unwrap(
+  const data = await runTripQuery(() =>
     supabase
       .from("trips")
       .select("*")
@@ -69,8 +94,8 @@ export async function createTrip(payload) {
 
   const origin = String(payload.origin || "").trim();
   const destination = String(payload.destination || "").trim();
-  const odometerStart = toPositiveOrNull(payload.odometer_start);
-  const odometerEnd = toPositiveOrNull(payload.odometer_end);
+  const odometerStart = toOdometerOrNull(payload.odometer_start);
+  const odometerEnd = toOdometerOrNull(payload.odometer_end);
   const derived =
     odometerStart > 0 && odometerEnd > 0
       ? deriveTripDistance(odometerStart, odometerEnd)
@@ -99,13 +124,15 @@ export async function createTrip(payload) {
     supabase.from("trips").insert(values).select().single();
 
   try {
-    return await unwrap(insert(stripColumns(row, OPTIONAL_TRIP_COLUMNS, supported)));
+    return await runTripQuery(() =>
+      insert(stripColumns(row, OPTIONAL_TRIP_COLUMNS, supported))
+    );
   } catch (error) {
     // The probe can be stale (schema changed mid-session) or the table may not
     // expose the odometer columns at all: retry once without them.
-    if (!isUndefinedColumnError(error)) throw toServiceError(error);
+    if (!isUndefinedColumnError(/** @type {any} */ (error)?.cause ?? error)) throw error;
     for (const column of OPTIONAL_TRIP_COLUMNS) supported.delete(column);
-    return unwrap(insert(stripColumns(row, OPTIONAL_TRIP_COLUMNS, supported)));
+    return runTripQuery(() => insert(stripColumns(row, OPTIONAL_TRIP_COLUMNS, supported)));
   }
 }
 
@@ -122,8 +149,8 @@ export async function updateTrip(tripId, updates) {
   if ("destination" in payload) payload.destination = String(payload.destination || "").trim();
   if ("distance_km" in payload) payload.distance_km = Number(payload.distance_km) || 0;
   if ("notes" in payload) payload.notes = sanitizeOptionalText(payload.notes);
-  if ("odometer_start" in payload) payload.odometer_start = toPositiveOrNull(payload.odometer_start);
-  if ("odometer_end" in payload) payload.odometer_end = toPositiveOrNull(payload.odometer_end);
+  if ("odometer_start" in payload) payload.odometer_start = toOdometerOrNull(payload.odometer_start);
+  if ("odometer_end" in payload) payload.odometer_end = toOdometerOrNull(payload.odometer_end);
 
   if (payload.odometer_start > 0 && payload.odometer_end > 0) {
     const derived = deriveTripDistance(payload.odometer_start, payload.odometer_end);
@@ -136,11 +163,13 @@ export async function updateTrip(tripId, updates) {
     supabase.from("trips").update(values).eq("id", tripId).select().single();
 
   try {
-    return await unwrap(update(stripColumns(payload, OPTIONAL_TRIP_COLUMNS, supported)));
+    return await runTripQuery(() =>
+      update(stripColumns(payload, OPTIONAL_TRIP_COLUMNS, supported))
+    );
   } catch (error) {
-    if (!isUndefinedColumnError(error)) throw toServiceError(error);
+    if (!isUndefinedColumnError(/** @type {any} */ (error)?.cause ?? error)) throw error;
     for (const column of OPTIONAL_TRIP_COLUMNS) supported.delete(column);
-    return unwrap(update(stripColumns(payload, OPTIONAL_TRIP_COLUMNS, supported)));
+    return runTripQuery(() => update(stripColumns(payload, OPTIONAL_TRIP_COLUMNS, supported)));
   }
 }
 
@@ -150,14 +179,17 @@ export async function updateTrip(tripId, updates) {
  */
 export async function deleteTrip(tripId) {
   const supabase = await getSupabaseClient();
-  await unwrap(supabase.from("trips").delete().eq("id", tripId));
+  await runTripQuery(() => supabase.from("trips").delete().eq("id", tripId));
 }
 
 /**
+ * Odometer readings accept 0, unlike the generic positive-number helper.
+ *
  * @param {unknown} value
  * @returns {number | null}
  */
-function toPositiveOrNull(value) {
+function toOdometerOrNull(value) {
+  if (value === null || value === undefined || value === "") return null;
   const num = Number(value);
   return Number.isFinite(num) && num >= 0 ? num : null;
 }

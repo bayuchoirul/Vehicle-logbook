@@ -67,10 +67,10 @@ test("toServiceError keeps an Error untouched and falls back when empty", () => 
 
 test("unwrap rethrows a readable Error instead of the raw PostgREST object", async () => {
   await assert.rejects(
-    () => unwrap(Promise.resolve({ data: null, error: { code: "PGRST205", message: "Could not find the table 'public.trips'" } })),
+    () => unwrap(Promise.resolve({ data: null, error: { code: "PGRST205", message: "Could not find the table 'public.trips' in the schema cache" } })),
     (err) => {
       assert.ok(err instanceof Error);
-      assert.match(err.message, /Tabel belum ada di database/);
+      assert.match(err.message, /schema cache PostgREST/);
       assert.match(err.message, /Could not find the table/);
       return true;
     }
