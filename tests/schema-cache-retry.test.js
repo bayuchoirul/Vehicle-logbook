@@ -33,7 +33,7 @@ test("withSchemaCacheRetry retries once and returns the data", async () => {
       }
       return { data: { id: "t1" }, error: null };
     },
-    { delayMs: 1 }
+    { delays: [1] }
   );
 
   assert.equal(calls, 2);
@@ -49,7 +49,7 @@ test("withSchemaCacheRetry gives up after the last attempt with a readable error
           calls += 1;
           return { data: null, error: { code: "PGRST205", message: "schema cache" } };
         },
-        { attempts: 2, delayMs: 1 }
+        { attempts: 2, delays: [1] }
       ),
     (err) => {
       assert.ok(err instanceof Error);
@@ -70,7 +70,7 @@ test("withSchemaCacheRetry does not retry unrelated errors", async () => {
           calls += 1;
           return { data: null, error: { code: "42501", message: "permission denied" } };
         },
-        { delayMs: 1 }
+        { delays: [1] }
       ),
     /Akses ditolak/
   );

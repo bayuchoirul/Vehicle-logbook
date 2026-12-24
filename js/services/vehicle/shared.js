@@ -83,12 +83,12 @@ function sleep(ms) {
  *
  * @template T
  * @param {() => PromiseLike<{ data: T, error: any }>} run
- * @param {{ attempts?: number, delayMs?: number }} [options]
+ * @param {{ attempts?: number, delays?: number[] }} [options]
  * @returns {Promise<T>}
  */
 export async function withSchemaCacheRetry(run, options = {}) {
-  const attempts = options.attempts ?? 2;
-  const delayMs = options.delayMs ?? 1200;
+  const delays = options.delays ?? [600, 2000];
+  const attempts = options.attempts ?? delays.length + 1;
   let lastError = null;
 
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
@@ -97,7 +97,7 @@ export async function withSchemaCacheRetry(run, options = {}) {
 
     lastError = error;
     if (!isSchemaCacheError(error) || attempt === attempts) break;
-    await sleep(delayMs);
+    await sleep(delays[Math.min(attempt - 1, delays.length - 1)]);
   }
 
   throw toServiceError(lastError);
