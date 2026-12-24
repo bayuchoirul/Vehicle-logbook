@@ -13,6 +13,52 @@ const migration = readFileSync(
   new URL("../database/migrations/2026-12-24-trips-table.sql", import.meta.url),
   "utf8"
 );
+const bootstrap = readFileSync(
+  new URL("../database/migrations/2026-12-24-bootstrap-all-tables.sql", import.meta.url),
+  "utf8"
+);
+
+/**
+ * Splits a SQL file into its `DO $$ ... $$` blocks, recording whether each one
+ * is guarded by `to_regclass()`.
+ *
+ * @param {string} sql
+ */
+function doBlocks(sql) {
+  const lines = sql.split(/\r?\n/);
+  const blocks = [];
+  let open = null;
+  lines.forEach((line, i) => {
+    const code = line.replace(/--.*$/, "");
+    if (/DO\s*\$\$/.test(code) && open === null) open = i;
+    else if (/^\s*\$\$\s*;?\s*$/.test(code) && open !== null) {
+      const body = lines.slice(open, i + 1).join("\n");
+      blocks.push({ start: open, end: i, guarded: /to_regclass\(/.test(body) });
+      open = null;
+    }
+  });
+  return { lines, blocks };
+}
+
+/**
+ * Returns the 1-based line numbers of `REFERENCES public.<table>` statements
+ * that are not inside a `to_regclass()`-guarded DO block.
+ *
+ * @param {string} sql
+ * @param {string} table
+ */
+function unguardedReferences(sql, table) {
+  const { lines, blocks } = doBlocks(sql);
+  const offenders = [];
+  lines.forEach((line, i) => {
+    const code = line.replace(/--.*$/, "");
+    if (!new RegExp(`REFERENCES\\s+public\\.${table}\\s*\\(`, "i").test(code)) return;
+    const block = blocks.find((b) => i > b.start && i < b.end);
+    if (block && block.guarded) return;
+    offenders.push(i + 1);
+  });
+  return offenders;
+}
 
 test("schema.sql creates the trips table with every column the dialog writes", () => {
   assert.match(schema, /CREATE TABLE IF NOT EXISTS public\.trips/);
@@ -56,34 +102,38 @@ test("the trips migration is idempotent and reloads the PostgREST cache", () => 
 test("every trips FK to public.vehicles is guarded by to_regclass", () => {
   // A bare `REFERENCES public.vehicles(id)` fails with 42P01 on a database where
   // schema.sql has not been applied yet — exactly how the first version broke.
-  const lines = migration.split(/\r?\n/);
-  const blocks = [];
-  let open = null;
-  lines.forEach((line, i) => {
-    const code = line.replace(/--.*$/, "");
-    if (/DO\s*\$\$/.test(code) && open === null) open = i;
-    else if (/^\s*\$\$\s*;?\s*$/.test(code) && open !== null) {
-      blocks.push({ start: open, end: i });
-      open = null;
-    }
-  });
-
-  const unguarded = [];
-  lines.forEach((line, i) => {
-    const code = line.replace(/--.*$/, "");
-    if (!/REFERENCES\s+public\.vehicles\s*\(/i.test(code)) return;
-    const block = blocks.find((b) => i > b.start && i < b.end);
-    const guarded =
-      block &&
-      /to_regclass\('public\.vehicles'\)\s+IS\s+NOT\s+NULL/i.test(
-        lines.slice(block.start, block.end + 1).join("\n")
-      );
-    if (!guarded) unguarded.push(i + 1);
-  });
-
-  assert.deepEqual(unguarded, [], "unguarded REFERENCES public.vehicles found");
+  assert.deepEqual(unguardedReferences(migration, "vehicles"), []);
   assert.match(migration, /trips_vehicle_id_fkey/);
   assert.match(migration, /to_regclass\('auth\.users'\) IS NOT NULL/);
+});
+
+test("the bootstrap script creates every table the app queries", () => {
+  for (const table of [
+    "vehicles",
+    "fuel_logs",
+    "maintenance_logs",
+    "trips",
+    "fuel_prices",
+    "vehicle_component_rules"
+  ]) {
+    assert.match(
+      bootstrap,
+      new RegExp(`CREATE TABLE IF NOT EXISTS public\\.${table}\\b`),
+      `bootstrap is missing public.${table}`
+    );
+  }
+});
+
+test("the bootstrap script has no unguarded FK to public.vehicles", () => {
+  assert.deepEqual(unguardedReferences(bootstrap, "vehicles"), []);
+  assert.match(bootstrap, /to_regclass\(pair\.parent_table\) IS NULL/);
+});
+
+test("the bootstrap script reloads the PostgREST schema cache", () => {
+  assert.match(bootstrap, /NOTIFY pgrst, 'reload schema';/);
+  assert.match(bootstrap, /ALTER TABLE public\.trips ENABLE ROW LEVEL SECURITY;/);
+  assert.match(bootstrap, /GRANT SELECT, INSERT, UPDATE, DELETE ON public\.trips TO authenticated;/);
+  assert.doesNotMatch(bootstrap, /DROP TABLE/i);
 });
 
 test("the trips migration never hard-references a table that may not exist", () => {

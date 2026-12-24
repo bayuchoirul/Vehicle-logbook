@@ -903,17 +903,17 @@
     data-modal-backdrop
     class="fixed inset-0 z-40 hidden items-end justify-center overflow-y-auto bg-slate-900/50 p-2.5 sm:items-center sm:p-4"
   >
-    <div class="max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl bg-white p-4 shadow-xl sm:p-6">
+    <div class="max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl bg-white p-4 shadow-xl dark:bg-slate-900 sm:p-6">
       <div class="flex items-center justify-between gap-2">
-        <h3 class="text-base font-bold text-slate-900">Catat Servis &amp; Perawatan</h3>
-        <button type="button" data-close-modal="modal-add-maint" class="rounded-lg p-1 text-xl leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700">&times;</button>
+        <h3 class="text-base font-bold text-slate-900 dark:text-slate-50">Catat Servis &amp; Perawatan</h3>
+        <button type="button" data-close-modal="modal-add-maint" class="rounded-lg p-1 text-xl leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200">&times;</button>
       </div>
-      <div data-modal-error class="mt-3 hidden rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700"></div>
+      <div data-modal-error class="mt-3 hidden rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"></div>
       <div class="mt-3 flex flex-wrap items-center gap-2">
         <button
           type="button"
           id="btn-scan-maint-receipt"
-          class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100"
+          class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20"
         >
           Scan Nota Bengkel
         </button>
@@ -923,18 +923,18 @@
       <form id="form-add-maint" class="mt-4 space-y-3">
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label class="mb-1 block text-xs font-medium text-slate-700">Tanggal *</label>
-            <input id="maint-date" name="logged_at" type="date" required class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm" />
+            <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Tanggal *</label>
+            <input id="maint-date" name="logged_at" type="date" required class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:text-sm" />
           </div>
           <div>
-            <label class="mb-1 block text-xs font-medium text-slate-700">Odometer (km) *</label>
-            <input id="maint-odometer" name="odometer_km" type="number" step="0.1" required class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm" />
+            <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Odometer (km) *</label>
+            <input id="maint-odometer" name="odometer_km" type="number" step="0.1" required class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:text-sm" />
           </div>
         </div>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label class="mb-1 block text-xs font-medium text-slate-700">Kategori *</label>
-            <select id="maint-category" name="category" class="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm">
+            <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Kategori *</label>
+            <select id="maint-category" name="category" class="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:text-sm">
               <option value="oil_change">Ganti Oli Mesin / Gardan</option>
               <option value="cvt_belt">Servis CVT / V-Belt / Roller</option>
               <option value="tires">Ban &amp; Tekanan Angin</option>
@@ -945,29 +945,29 @@
             </select>
           </div>
           <div>
-            <label class="mb-1 block text-xs font-medium text-slate-700">Biaya (Rp) *</label>
-            <input name="total_cost" type="number" step="1" required placeholder="65000" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm" />
+            <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Biaya (Rp) *</label>
+            <input name="total_cost" type="number" step="1" required placeholder="65000" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 sm:text-sm" />
           </div>
         </div>
         <div>
-          <label class="mb-1 block text-xs font-medium text-slate-700">Pekerjaan / Komponen *</label>
-          <input name="title" required placeholder="Contoh: Ganti Oli MPX2 + Oli Gardan" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm" />
+          <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Pekerjaan / Komponen *</label>
+          <input name="title" required placeholder="Contoh: Ganti Oli MPX2 + Oli Gardan" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 sm:text-sm" />
         </div>
         <div>
-          <label class="mb-1 block text-xs font-medium text-slate-700">Bengkel (Opsional)</label>
-          <input id="maint-workshop" name="workshop_name" placeholder="AHASS / Sukoharjo Motor" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm" />
+          <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Bengkel (Opsional)</label>
+          <input id="maint-workshop" name="workshop_name" placeholder="AHASS / Sukoharjo Motor" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 sm:text-sm" />
         </div>
         <div>
-          <label class="mb-1 block text-xs font-medium text-slate-700">Target Servis Berikutnya (km)</label>
-          <input id="maint-next-due" name="next_due_km" type="number" step="1" placeholder="Opsional" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm" />
-          <div id="maint-interval-hint" class="mt-1.5 hidden flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">
+          <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Target Servis Berikutnya (km)</label>
+          <input id="maint-next-due" name="next_due_km" type="number" step="1" placeholder="Opsional" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 sm:text-sm" />
+          <div id="maint-interval-hint" class="mt-1.5 hidden flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
             <span id="maint-interval-label" class="break-words"></span>
             <button type="button" id="btn-apply-maint-interval" class="shrink-0 font-bold underline">Terapkan</button>
           </div>
         </div>
         <div class="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
-          <button type="button" data-close-modal="modal-add-maint" class="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-700 sm:w-auto sm:py-2">Batal</button>
-          <button type="submit" id="btn-submit-maint" class="w-full rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-semibold text-white hover:bg-amber-600 sm:w-auto sm:py-2">Simpan Servis</button>
+          <button type="button" data-close-modal="modal-add-maint" class="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200 sm:w-auto sm:py-2">Batal</button>
+          <button type="submit" id="btn-submit-maint" class="w-full rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-semibold text-white hover:bg-amber-600 dark:bg-amber-500 dark:hover:bg-amber-400 sm:w-auto sm:py-2">Simpan Servis</button>
         </div>
       </form>
     </div>
