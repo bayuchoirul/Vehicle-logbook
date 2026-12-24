@@ -1,4 +1,4 @@
-const CACHE_NAME = "vehicle-logbook-shell-v25";
+const CACHE_NAME = "vehicle-logbook-shell-v26";
 const STATIC_ASSETS = [
   "./",
   "./index.html",

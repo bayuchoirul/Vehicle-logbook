@@ -9,6 +9,7 @@ import {
 } from "../services/vehicle-service.js";
 import { getVehicleMotorType, inferMotorType } from "../utils/component-rules.js";
 import { ensureAdmin } from "../utils/admin-guard.js";
+import { bindCollapsibleActionGuards, initCollapsibleSections } from "../utils/collapsible.js";
 import { createVehiclePageState } from "../utils/page-state.js";
 import { getLocalTodayIso } from "../utils/date.js";
 import {
@@ -413,6 +414,8 @@ async function initDashboard() {
     renderUserRoleBadge(user.email || "", state.isAdmin);
     applyAdminAccessUI();
     bindDashboardEvents();
+    bindCollapsibleActionGuards();
+    initCollapsibleSections();
 
     const [vehicles, fuelPrices, componentRules] = await Promise.all([
       listVehicles(),
