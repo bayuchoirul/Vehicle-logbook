@@ -136,6 +136,30 @@ test("the bootstrap script reloads the PostgREST schema cache", () => {
   assert.doesNotMatch(bootstrap, /DROP TABLE/i);
 });
 
+test("schema.sql declares no inline FK to public.vehicles", () => {
+  assert.deepEqual(unguardedReferences(schema, "vehicles"), []);
+  assert.match(schema, /to_regclass\(pair\.parent_table\) IS NULL/);
+});
+
+test("schema.sql keeps no BEGIN/COMMIT inside the file", () => {
+  // The SQL editor already wraps the run in a transaction; a nested BEGIN only
+  // warns and makes the rollback boundary ambiguous.
+  assert.doesNotMatch(schema, /^\s*BEGIN\s*;/im);
+  assert.doesNotMatch(schema, /^\s*COMMIT\s*;/im);
+});
+
+test("schema.sql makes seed and data sections fail-soft", () => {
+  const handlers = schema.match(/EXCEPTION WHEN OTHERS THEN/g) || [];
+  assert.ok(handlers.length >= 4, `expected >=4 EXCEPTION handlers, got ${handlers.length}`);
+  assert.match(schema, /RAISE NOTICE 'Seed harga BBM dilewati: %', SQLERRM;/);
+});
+
+test("schema.sql ends with the PostgREST reload and a verification query", () => {
+  assert.match(schema, /NOTIFY pgrst, 'reload schema';/);
+  assert.match(schema, /FROM information_schema\.tables t/);
+  assert.match(schema, /'vehicles', 'fuel_logs', 'maintenance_logs', 'trips',/);
+});
+
 test("the trips migration never hard-references a table that may not exist", () => {
   // A plain `REFERENCES public.vehicles(id)` fails with 42P01 on an empty
   // database, which is exactly how the first version of this migration broke.
