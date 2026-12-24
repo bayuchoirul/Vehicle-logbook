@@ -1,16 +1,18 @@
 /**
  * Runtime diagnostics for a PostgREST schema-cache mismatch.
  *
- * PGRST205 ("Could not find the table ... in the schema cache") has two very
- * different causes that look identical in the dialog:
+ * PGRST205 ("Could not find the table ... in the schema cache") has three
+ * causes that look identical in the dialog:
  *
- *   1. The cache is stale — the table exists, PostgREST just has not reloaded.
+ *   1. The cache is stale — the table exists, PostgREST has not reloaded.
  *   2. The app talks to a different Supabase project than the one where the
  *      table was created.
+ *   3. The request is not authenticated, so PostgREST hides the table.
  *
- * Asking PostgREST for its own OpenAPI document tells them apart: it lists the
- * tables the API actually exposes, and the project ref shows which project the
- * browser is connected to.
+ * The first implementation asked for PostgREST's OpenAPI document, which
+ * answered `HTTP 401` and told us nothing. This version probes the table
+ * itself with `select=id&limit=0` using the signed-in session token, so the
+ * HTTP status maps directly onto one of the three causes above.
  *
  * @module services/vehicle/diagnostics
  */
@@ -38,60 +40,88 @@ export function projectRefFromUrl(url) {
 function resolveCredentials(supabase) {
   const url = String(
     supabase?.supabaseUrl || supabase?.restUrl || supabase?.url || ""
-  ).replace(/\/+$/, "");
+  )
+    .replace(/\/+$/, "")
+    .replace(/\/rest\/v1$/, "");
   const key = String(supabase?.supabaseKey || supabase?.key || "");
   return { url, key };
 }
 
 /**
- * Reads the tables PostgREST currently exposes.
+ * @typedef {Object} TableProbe
+ * @property {"exposed" | "missing" | "unauthorized" | "unknown"} status
+ * @property {number} httpStatus
+ * @property {string} projectRef
+ * @property {string} [code]
+ * @property {string} [error]
+ */
+
+/**
+ * Probes one table with a zero-row select. The HTTP status is the signal:
+ * 200/206 means PostgREST knows the table, 404 with PGRST205 means the cache is
+ * stale, 401/403 means the request was not authenticated.
  *
  * @param {any} supabase
- * @param {{ fetchImpl?: (url: string, init?: any) => Promise<any> }} [options]
- * @returns {Promise<{
- *   ok: boolean,
- *   projectRef: string,
- *   exposedTables: string[],
- *   error?: string
- * }>}
+ * @param {string} table
+ * @param {{ fetchImpl?: (url: string, init?: any) => Promise<any>, accessToken?: string }} [options]
+ * @returns {Promise<TableProbe>}
  */
-export async function inspectExposedTables(supabase, options = {}) {
+export async function probeTableExposure(supabase, table, options = {}) {
   const doFetch = options.fetchImpl || fetch;
   const { url, key } = resolveCredentials(supabase);
   const projectRef = projectRefFromUrl(url);
+  const token = String(options.accessToken || key || "").trim();
 
-  if (!url || !key) {
-    return { ok: false, projectRef, exposedTables: [], error: "kredensial tidak tersedia" };
+  if (!url || !token) {
+    return {
+      status: "unknown",
+      httpStatus: 0,
+      projectRef,
+      error: "kredensial tidak tersedia"
+    };
   }
 
   try {
-    const res = await doFetch(`${url}/rest/v1/`, {
+    const res = await doFetch(`${url}/rest/v1/${table}?select=id&limit=0`, {
       headers: {
-        apikey: key,
-        Authorization: `Bearer ${key}`,
-        Accept: "application/openapi+json"
+        apikey: key || token,
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json"
       }
     });
-    if (!res.ok) {
-      return {
-        ok: false,
-        projectRef,
-        exposedTables: [],
-        error: `HTTP ${res.status}`
-      };
+
+    if (res.ok) {
+      return { status: "exposed", httpStatus: res.status, projectRef };
     }
 
-    const spec = await res.json();
-    const exposedTables = Object.keys(spec?.paths || {})
-      .map((path) => path.replace(/^\//, "").split("/")[0])
-      .filter(Boolean);
+    let code = "";
+    try {
+      const body = await res.json();
+      code = String(body?.code || "");
+    } catch {
+      // Body is not JSON; the status alone is enough.
+    }
 
-    return { ok: true, projectRef, exposedTables: [...new Set(exposedTables)] };
+    if (res.status === 401 || res.status === 403) {
+      return { status: "unauthorized", httpStatus: res.status, projectRef, code };
+    }
+
+    if (code === "PGRST205" || res.status === 404) {
+      return { status: "missing", httpStatus: res.status, projectRef, code };
+    }
+
+    return {
+      status: "unknown",
+      httpStatus: res.status,
+      projectRef,
+      code,
+      error: `HTTP ${res.status}`
+    };
   } catch (error) {
     return {
-      ok: false,
+      status: "unknown",
+      httpStatus: 0,
       projectRef,
-      exposedTables: [],
       error: error instanceof Error ? error.message : String(error)
     };
   }
@@ -99,23 +129,30 @@ export async function inspectExposedTables(supabase, options = {}) {
 
 /**
  * Builds a one-line Indonesian explanation of a schema-cache mismatch, or an
- * empty string when the table is actually exposed (nothing to explain).
+ * empty string when the table is actually reachable (nothing to explain).
  *
- * @param {{ ok: boolean, projectRef: string, exposedTables: string[], error?: string }} info
+ * @param {TableProbe} probe
  * @param {string} [table]
  * @returns {string}
  */
-export function describeSchemaCacheMismatch(info, table = "trips") {
-  if (!info.ok) {
-    return `Diagnostik gagal (${info.error || "tidak diketahui"}).`;
-  }
-  if (info.exposedTables.includes(table)) return "";
+export function describeSchemaCacheMismatch(probe, table = "trips") {
+  if (probe.status === "exposed") return "";
 
-  const ref = info.projectRef ? `proyek ${info.projectRef}` : "proyek ini";
-  return (
-    `PostgREST di ${ref} tidak mengekspos tabel "${table}" ` +
-    `(total ${info.exposedTables.length} tabel terlihat). ` +
-    `Pastikan SQL Editor dan aplikasi memakai proyek Supabase yang sama, ` +
-    `lalu jalankan: NOTIFY pgrst, 'reload schema';`
-  );
+  if (probe.status === "unauthorized") {
+    return (
+      `PostgREST menolak permintaan (HTTP ${probe.httpStatus}) untuk tabel "${table}". ` +
+      `Sesi login kemungkinan kedaluwarsa: keluar lalu masuk ulang, ` +
+      `dan pastikan SUPABASE_ANON_KEY di environment sama dengan proyek ${probe.projectRef || "ini"}.`
+    );
+  }
+
+  if (probe.status === "missing") {
+    const ref = probe.projectRef ? `proyek ${probe.projectRef}` : "proyek ini";
+    return (
+      `PostgREST di ${ref} tidak menemukan tabel "${table}" di schema cache. ` +
+      `Jalankan di SQL Editor proyek yang sama: NOTIFY pgrst, 'reload schema';`
+    );
+  }
+
+  return `Diagnostik tidak dapat disimpulkan (${probe.error || `HTTP ${probe.httpStatus}`}).`;
 }

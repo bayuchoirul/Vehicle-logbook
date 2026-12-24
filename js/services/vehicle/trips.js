@@ -12,7 +12,7 @@ import {
   sanitizeOptionalText,
   withSchemaCacheRetry
 } from "./shared.js";
-import { describeSchemaCacheMismatch, inspectExposedTables } from "./diagnostics.js";
+import { describeSchemaCacheMismatch, probeTableExposure } from "./diagnostics.js";
 
 /**
  * Trip CRUD: point A to point B records used for fuel-consumption trends.
@@ -64,8 +64,12 @@ async function runTripQuery(run) {
     const cause = /** @type {any} */ (error)?.cause ?? error;
     if (isSchemaCacheError(cause)) {
       resetTripColumnCache();
-      const info = await inspectExposedTables(await getSupabaseClient());
-      const detail = describeSchemaCacheMismatch(info, "trips");
+      const supabase = await getSupabaseClient();
+      const { data: sessionData } = await supabase.auth.getSession();
+      const probe = await probeTableExposure(supabase, "trips", {
+        accessToken: sessionData?.session?.access_token
+      });
+      const detail = describeSchemaCacheMismatch(probe, "trips");
       if (detail) {
         const enriched = new Error(`${error.message} • ${detail}`);
         /** @type {any} */ (enriched).code = /** @type {any} */ (error).code;
