@@ -14,9 +14,28 @@ function setScanStatus(selector, message, tone = "info") {
   if (!el) return;
 
   el.textContent = message;
-  el.classList.remove("hidden", "text-slate-500", "text-emerald-700", "text-rose-700");
+  el.classList.remove(
+    "hidden",
+    "text-slate-500",
+    "text-emerald-700",
+    "text-rose-700",
+    "dark:text-slate-400",
+    "dark:text-emerald-400",
+    "dark:text-rose-400"
+  );
   el.classList.add(
-    tone === "success" ? "text-emerald-700" : tone === "error" ? "text-rose-700" : "text-slate-500"
+    tone === "success"
+      ? "text-emerald-700"
+      : tone === "error"
+        ? "text-rose-700"
+        : "text-slate-500"
+  );
+  el.classList.add(
+    tone === "success"
+      ? "dark:text-emerald-400"
+      : tone === "error"
+        ? "dark:text-rose-400"
+        : "dark:text-slate-400"
   );
 }
 

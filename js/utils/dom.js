@@ -141,7 +141,10 @@ export function createModalSubmitHandler({
     try {
       await onSubmit(new FormData(form), form);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : fallbackError;
+      const msg =
+        err instanceof Error
+          ? err.message
+          : String(/** @type {any} */ (err)?.message || "").trim() || fallbackError;
       setModalError(modalId, msg);
       showToast(msg, "error");
     } finally {

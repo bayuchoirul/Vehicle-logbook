@@ -1,12 +1,46 @@
 import { getSupabaseClient } from "../supabase-client.js";
 import { deriveTripDistance } from "../../utils/trip-analytics.js";
-import { getAuthenticatedUserId, sanitizeOptionalText, unwrap } from "./shared.js";
+import {
+  OPTIONAL_TRIP_COLUMNS,
+  isUndefinedColumnError,
+  probeColumns,
+  stripColumns
+} from "./columns.js";
+import {
+  getAuthenticatedUserId,
+  sanitizeOptionalText,
+  toServiceError,
+  unwrap
+} from "./shared.js";
 
 /**
  * Trip CRUD: point A to point B records used for fuel-consumption trends.
  *
  * @module services/vehicle/trips
  */
+
+export { OPTIONAL_TRIP_COLUMNS };
+
+/** @type {Promise<Set<string>> | null} */
+let supportedColumnsPromise = null;
+
+/**
+ * @param {any} supabase
+ * @returns {Promise<Set<string>>}
+ */
+function resolveSupportedColumns(supabase) {
+  if (!supportedColumnsPromise) {
+    supportedColumnsPromise = probeColumns(supabase, "trips", OPTIONAL_TRIP_COLUMNS);
+  }
+  return supportedColumnsPromise;
+}
+
+/**
+ * Clears the cached column probe, e.g. after applying a schema migration.
+ */
+export function resetTripColumnCache() {
+  supportedColumnsPromise = null;
+}
 
 /**
  * @param {string} vehicleId
@@ -60,7 +94,19 @@ export async function createTrip(payload) {
     notes: sanitizeOptionalText(payload.notes)
   };
 
-  return unwrap(supabase.from("trips").insert(row).select().single());
+  const supported = await resolveSupportedColumns(supabase);
+  const insert = (/** @type {Record<string, any>} */ values) =>
+    supabase.from("trips").insert(values).select().single();
+
+  try {
+    return await unwrap(insert(stripColumns(row, OPTIONAL_TRIP_COLUMNS, supported)));
+  } catch (error) {
+    // The probe can be stale (schema changed mid-session) or the table may not
+    // expose the odometer columns at all: retry once without them.
+    if (!isUndefinedColumnError(error)) throw toServiceError(error);
+    for (const column of OPTIONAL_TRIP_COLUMNS) supported.delete(column);
+    return unwrap(insert(stripColumns(row, OPTIONAL_TRIP_COLUMNS, supported)));
+  }
 }
 
 /**
@@ -85,7 +131,17 @@ export async function updateTrip(tripId, updates) {
     payload.distance_km = derived.distanceKm;
   }
 
-  return unwrap(supabase.from("trips").update(payload).eq("id", tripId).select().single());
+  const supported = await resolveSupportedColumns(supabase);
+  const update = (/** @type {Record<string, any>} */ values) =>
+    supabase.from("trips").update(values).eq("id", tripId).select().single();
+
+  try {
+    return await unwrap(update(stripColumns(payload, OPTIONAL_TRIP_COLUMNS, supported)));
+  } catch (error) {
+    if (!isUndefinedColumnError(error)) throw toServiceError(error);
+    for (const column of OPTIONAL_TRIP_COLUMNS) supported.delete(column);
+    return unwrap(update(stripColumns(payload, OPTIONAL_TRIP_COLUMNS, supported)));
+  }
 }
 
 /**

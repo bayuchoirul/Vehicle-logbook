@@ -27,4 +27,18 @@
   .dark {
     color-scheme: dark;
   }
+
+  /* Native dropdown lists take their surface from the <select> background but
+     their text colour from the page, which produced white-on-white options.
+     Pin both so every select stays readable in dark mode. */
+  .dark select option,
+  .dark select optgroup {
+    background-color: #0f172a;
+    color: #e2e8f0;
+  }
+
+  .dark select optgroup {
+    font-weight: 600;
+    color: #94a3b8;
+  }
 }
