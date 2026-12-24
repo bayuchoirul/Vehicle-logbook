@@ -394,6 +394,51 @@ GRANT SELECT ON public.fuel_prices TO authenticated;
 GRANT SELECT ON public.vehicle_component_rules TO authenticated;
 GRANT SELECT, INSERT ON public.reminder_dispatch_log TO authenticated;
 
+-- 5.1 Hak akses untuk role PostgREST ----------------------------------------
+-- PostgREST membangun schema cache sebagai role `authenticator`, yang hanya
+-- "melihat" tabel bila salah satu dari anon / authenticated / service_role punya
+-- privilege di atasnya. Tabel yang tidak terlihat akan hilang dari cache dan
+-- API menjawab PGRST205 "Could not find the table ... in the schema cache"
+-- walaupun tabelnya ada di Postgres. Karena itu ketiga role diberi akses.
+DO $$
+DECLARE
+  target RECORD;
+BEGIN
+  FOR target IN
+    SELECT * FROM (VALUES
+      ('vehicles',                 'SELECT, INSERT, UPDATE, DELETE'),
+      ('fuel_logs',                'SELECT, INSERT, UPDATE, DELETE'),
+      ('maintenance_logs',         'SELECT, INSERT, UPDATE, DELETE'),
+      ('trips',                    'SELECT, INSERT, UPDATE, DELETE'),
+      ('fuel_prices',              'SELECT'),
+      ('vehicle_component_rules',  'SELECT'),
+      ('reminder_dispatch_log',    'SELECT, INSERT')
+    ) AS t(table_name, privileges)
+  LOOP
+    IF to_regclass('public.' || target.table_name) IS NULL THEN
+      CONTINUE;
+    END IF;
+
+    EXECUTE format(
+      'GRANT %s ON public.%I TO anon, authenticated, service_role',
+      target.privileges, target.table_name
+    );
+  END LOOP;
+EXCEPTION WHEN OTHERS THEN
+  RAISE NOTICE 'Grant role PostgREST dilewati: %', SQLERRM;
+END $$;
+
+-- 5.2 Privilege bawaan untuk tabel yang dibuat kemudian ---------------------
+DO $$
+BEGIN
+  ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO anon, authenticated, service_role;
+  ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT USAGE, SELECT ON SEQUENCES TO anon, authenticated, service_role;
+EXCEPTION WHEN OTHERS THEN
+  RAISE NOTICE 'Default privileges dilewati: %', SQLERRM;
+END $$;
+
 -- ============================================================================
 -- 6. ROW LEVEL SECURITY & POLICY
 -- ============================================================================
@@ -772,6 +817,27 @@ BEGIN
   RAISE NOTICE 'Verifikasi OK: public.trips ada dengan % kolom.',
     (SELECT count(*) FROM information_schema.columns
      WHERE table_schema = 'public' AND table_name = 'trips');
+END $$;
+
+-- 11.2 Gagal keras bila role PostgREST tidak punya privilege ----------------
+-- Tanpa privilege, PostgREST menghilangkan tabel dari schema cache dan API
+-- tetap menjawab PGRST205 meski tabelnya ada.
+DO $$
+DECLARE
+  missing TEXT;
+BEGIN
+  SELECT string_agg(role_name, ', ')
+  INTO missing
+  FROM (VALUES ('anon'), ('authenticated'), ('service_role')) AS r(role_name)
+  WHERE NOT has_table_privilege(role_name, 'public.trips', 'SELECT');
+
+  IF missing IS NOT NULL THEN
+    RAISE EXCEPTION
+      'Role berikut tidak punya SELECT pada public.trips: %. PostgREST akan menghilangkan tabel ini dari schema cache.',
+      missing;
+  END IF;
+
+  RAISE NOTICE 'Verifikasi OK: anon, authenticated, service_role dapat membaca public.trips.';
 END $$;
 
 -- 11.2 Muat ulang cache sekali lagi setelah verifikasi ----------------------

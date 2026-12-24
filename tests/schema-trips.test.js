@@ -189,6 +189,16 @@ test("schema.sql reloads the PostgREST cache right after trips and at the end", 
   assert.ok(reloads.length >= 3, `expected >=3 reloads, got ${reloads.length}`);
 });
 
+test("schema.sql grants trips to every role PostgREST builds its cache from", () => {
+  // PostgREST builds the schema cache as `authenticator`, which only sees a
+  // table when anon / authenticated / service_role holds a privilege on it.
+  // Granting only `authenticated` left public.trips out of the cache, so the
+  // API kept answering PGRST205 while the table existed in Postgres.
+  assert.match(schema, /TO anon, authenticated, service_role/);
+  assert.match(schema, /ALTER DEFAULT PRIVILEGES IN SCHEMA public/);
+  assert.match(schema, /has_table_privilege\(role_name, 'public\.trips', 'SELECT'\)/);
+});
+
 test("the trips migration never hard-references a table that may not exist", () => {
   // A plain `REFERENCES public.vehicles(id)` fails with 42P01 on an empty
   // database, which is exactly how the first version of this migration broke.
