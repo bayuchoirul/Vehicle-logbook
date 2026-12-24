@@ -2,9 +2,11 @@ import { isAdminUser, requireAuth, signOut } from "../services/auth-service.js";
 import {
   deleteFuelLog,
   deleteMaintenanceLog,
+  exportAllData,
   loadActiveVehicleLogs,
   listVehicleComponentRules,
   listVehicles,
+  restoreBackup,
   updateFuelLog,
   updateMaintenanceLog
 } from "../services/vehicle-service.js";
@@ -28,8 +30,14 @@ import {
   saveActiveVehicleId,
   setInputValue,
   setModalError,
-  showToast
+  showToast,
+  triggerTextFileDownload
 } from "../utils/dom.js";
+import {
+  buildBackupFilename,
+  parseBackupPayload,
+  summarizeBackup
+} from "../utils/backup.js";
 import { buildLogTimeline, groupTimelineByMonth } from "../utils/log-timeline.js";
 import { ensureAdmin } from "../utils/admin-guard.js";
 import { createVehiclePageState } from "../utils/page-state.js";
@@ -58,7 +66,9 @@ const state = {
   /** @type {string | null} */
   selectedDate: null,
   showReminders: true,
-  searchQuery: ""
+  searchQuery: "",
+  dateFrom: "",
+  dateTo: ""
 };
 
 function ensureAdminOrToast(actionLabel) {
@@ -362,6 +372,7 @@ function renderCalendar() {
 function renderLogs() {
   renderSummary();
   renderViewModeToggle();
+  renderDateRangeReset();
 
   const isCalendar = state.viewMode === "calendar";
   qs("#logs-list-view")?.classList.toggle("hidden", isCalendar);
@@ -375,6 +386,109 @@ function renderLogs() {
   renderLogsList();
 }
 
+/**
+ * @param {string} message
+ * @param {"info" | "success" | "error"} [tone="info"]
+ */
+function setBackupStatus(message, tone = "info") {
+  const el = qs("#backup-status");
+  if (!el) return;
+
+  el.textContent = message;
+  el.classList.remove("hidden", "text-slate-500", "text-emerald-700", "text-rose-700");
+  el.classList.add(
+    tone === "success" ? "text-emerald-700" : tone === "error" ? "text-rose-700" : "text-slate-500"
+  );
+}
+
+async function handleBackupExport() {
+  const button = /** @type {HTMLButtonElement | null} */ (qs("#btn-backup-export"));
+  if (button) button.disabled = true;
+  setBackupStatus("Menyiapkan backup...");
+
+  try {
+    const payload = await exportAllData();
+    const summary = summarizeBackup(payload);
+
+    triggerTextFileDownload(
+      buildBackupFilename(payload.exported_at),
+      JSON.stringify(payload, null, 2),
+      "application/json;charset=utf-8;"
+    );
+
+    setBackupStatus(
+      `Backup terunduh: ${summary.vehicles} kendaraan, ${summary.fuelLogs} log BBM, ${summary.maintenanceLogs} log servis.`,
+      "success"
+    );
+  } catch (err) {
+    setBackupStatus(err instanceof Error ? err.message : "Gagal membuat backup.", "error");
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+/**
+ * @param {File | null | undefined} file
+ */
+async function handleBackupRestore(file) {
+  if (!file) return;
+  if (!ensureAdminOrToast("memulihkan backup")) return;
+
+  let payload;
+  try {
+    payload = parseBackupPayload(await file.text());
+  } catch (err) {
+    setBackupStatus(err instanceof Error ? err.message : "File backup tidak valid.", "error");
+    return;
+  }
+
+  const summary = summarizeBackup(payload);
+  const confirmed = window.confirm(
+    `Pulihkan ${summary.vehicles} kendaraan, ${summary.fuelLogs} log BBM, dan ${summary.maintenanceLogs} log servis?\n\nData akan DITAMBAHKAN ke akun ini, bukan menggantikan data yang sudah ada.`
+  );
+  if (!confirmed) return;
+
+  const button = /** @type {HTMLButtonElement | null} */ (qs("#btn-backup-restore"));
+  if (button) button.disabled = true;
+  setBackupStatus("Memulihkan data...");
+
+  try {
+    const result = await restoreBackup(payload, {
+      onProgress: ({ phase, done, total }) => {
+        const label =
+          phase === "vehicle" ? "kendaraan" : phase === "fuel" ? "log BBM" : "log servis";
+        setBackupStatus(`Memulihkan ${label} ${done}/${total}...`);
+      }
+    });
+
+    state.vehicles = await listVehicles();
+    if (!state.activeVehicleId && state.vehicles.length) {
+      state.activeVehicleId = state.vehicles[0].id;
+    }
+    populateVehicleSelect(
+      /** @type {HTMLSelectElement | null} */ (qs("#logs-vehicle-selector")),
+      state.vehicles,
+      state.activeVehicleId
+    );
+    await loadLogsForActiveVehicle();
+
+    setBackupStatus(
+      `Pemulihan selesai: ${result.vehicles} kendaraan, ${result.fuelLogs} log BBM, ${result.maintenanceLogs} log servis.`,
+      "success"
+    );
+  } catch (err) {
+    setBackupStatus(err instanceof Error ? err.message : "Gagal memulihkan backup.", "error");
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+function renderDateRangeReset() {
+  const reset = qs("#logs-date-reset");
+  if (!reset) return;
+  reset.classList.toggle("hidden", !state.dateFrom && !state.dateTo);
+}
+
 function renderLogsList() {
   const container = qs("#logs-list-container");
   if (!container) return;
@@ -382,7 +496,9 @@ function renderLogsList() {
   const timeline = buildLogTimeline({
     fuelLogs: state.fuelLogs,
     maintenanceLogs: state.maintenanceLogs,
-    searchQuery: state.searchQuery
+    searchQuery: state.searchQuery,
+    dateFrom: state.dateFrom,
+    dateTo: state.dateTo
   });
 
   if (!timeline.length) {
@@ -524,8 +640,42 @@ function bindLogsEvents() {
     renderLogs();
   });
 
+  qs("#logs-date-from")?.addEventListener("change", (event) => {
+    const input = /** @type {HTMLInputElement} */ (event.target);
+    state.dateFrom = input.value;
+    renderLogs();
+  });
+
+  qs("#logs-date-to")?.addEventListener("change", (event) => {
+    const input = /** @type {HTMLInputElement} */ (event.target);
+    state.dateTo = input.value;
+    renderLogs();
+  });
+
+  qs("#logs-date-reset")?.addEventListener("click", () => {
+    state.dateFrom = "";
+    state.dateTo = "";
+    setInputValue("#logs-date-from", "");
+    setInputValue("#logs-date-to", "");
+    renderLogs();
+  });
+
   qs("#logs-list-container")?.addEventListener("click", handleLogActionClick);
   qs("#logs-calendar-view")?.addEventListener("click", handleLogActionClick);
+
+  qs("#btn-backup-export")?.addEventListener("click", handleBackupExport);
+
+  qs("#btn-backup-restore")?.addEventListener("click", () => {
+    const input = /** @type {HTMLInputElement | null} */ (qs("#backup-file-input"));
+    input?.click();
+  });
+
+  qs("#backup-file-input")?.addEventListener("change", async (event) => {
+    const input = /** @type {HTMLInputElement} */ (event.target);
+    const file = input.files?.[0];
+    await handleBackupRestore(file);
+    input.value = "";
+  });
 
   bindCalendarEvents();
 

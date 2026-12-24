@@ -107,6 +107,60 @@ test("buildLogTimeline searches across both record types", () => {
   );
 });
 
+test("buildLogTimeline filters by an inclusive date range", () => {
+  const december = buildLogTimeline({
+    fuelLogs,
+    maintenanceLogs,
+    dateFrom: "2026-12-01",
+    dateTo: "2026-12-31"
+  });
+
+  assert.deepEqual(
+    december.map((entry) => entry.id),
+    ["maint-m1", "fuel-f1", "maint-m2"]
+  );
+
+  const fromOnly = buildLogTimeline({ fuelLogs, maintenanceLogs, dateFrom: "2026-12-04" });
+  assert.deepEqual(
+    fromOnly.map((entry) => entry.id),
+    ["maint-m1"]
+  );
+
+  const toOnly = buildLogTimeline({ fuelLogs, maintenanceLogs, dateTo: "2026-11-30" });
+  assert.deepEqual(
+    toOnly.map((entry) => entry.id),
+    ["fuel-f2"]
+  );
+});
+
+test("buildLogTimeline treats range bounds as inclusive", () => {
+  const exact = buildLogTimeline({
+    fuelLogs,
+    maintenanceLogs,
+    dateFrom: "2026-12-03",
+    dateTo: "2026-12-03"
+  });
+
+  assert.deepEqual(
+    exact.map((entry) => entry.id),
+    ["fuel-f1", "maint-m2"]
+  );
+});
+
+test("buildLogTimeline combines date range with search", () => {
+  const combined = buildLogTimeline({
+    fuelLogs,
+    maintenanceLogs,
+    dateFrom: "2026-12-01",
+    searchQuery: "ahass"
+  });
+
+  assert.deepEqual(
+    combined.map((entry) => entry.id),
+    ["maint-m1"]
+  );
+});
+
 test("buildLogTimeline returns an empty list when nothing matches", () => {
   assert.deepEqual(buildLogTimeline({ fuelLogs, maintenanceLogs, searchQuery: "tidak-ada" }), []);
   assert.deepEqual(buildLogTimeline(), []);

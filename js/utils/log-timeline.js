@@ -51,21 +51,47 @@ function maintenanceHaystack(log, date) {
 }
 
 /**
+ * Inclusive ISO date-range check. Empty bounds mean "unbounded".
+ *
+ * @param {string} date
+ * @param {string} from
+ * @param {string} to
+ * @returns {boolean}
+ */
+function withinRange(date, from, to) {
+  if (!date) return !from && !to;
+  if (from && date < from) return false;
+  if (to && date > to) return false;
+  return true;
+}
+
+/**
  * @param {{
  *   fuelLogs?: import("../types.js").FuelLog[],
  *   maintenanceLogs?: import("../types.js").MaintenanceLog[],
- *   searchQuery?: string
+ *   searchQuery?: string,
+ *   dateFrom?: string,
+ *   dateTo?: string
  * }} [params]
  * @returns {TimelineEntry[]}
  */
-export function buildLogTimeline({ fuelLogs = [], maintenanceLogs = [], searchQuery = "" } = {}) {
+export function buildLogTimeline({
+  fuelLogs = [],
+  maintenanceLogs = [],
+  searchQuery = "",
+  dateFrom = "",
+  dateTo = ""
+} = {}) {
   const query = String(searchQuery || "").trim().toLowerCase();
+  const from = String(dateFrom || "").slice(0, 10);
+  const to = String(dateTo || "").slice(0, 10);
 
   /** @type {TimelineEntry[]} */
   const entries = [];
 
   for (const log of fuelLogs) {
     const date = extractIsoDate(log.logged_at) || "";
+    if (!withinRange(date, from, to)) continue;
     if (query && !fuelHaystack(log, date).includes(query)) continue;
 
     entries.push({
@@ -79,6 +105,7 @@ export function buildLogTimeline({ fuelLogs = [], maintenanceLogs = [], searchQu
 
   for (const log of maintenanceLogs) {
     const date = extractIsoDate(log.logged_at) || "";
+    if (!withinRange(date, from, to)) continue;
     if (query && !maintenanceHaystack(log, date).includes(query)) continue;
 
     entries.push({

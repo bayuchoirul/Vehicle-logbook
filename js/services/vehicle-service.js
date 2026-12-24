@@ -22,3 +22,4 @@ export {
 } from "./vehicle/maintenance-logs.js";
 export { listFuelPrices, listVehicleComponentRules } from "./vehicle/catalog.js";
 export { loadActiveVehicleLogs } from "./vehicle/active-logs.js";
+export { exportAllData, restoreBackup } from "./vehicle/backup.js";

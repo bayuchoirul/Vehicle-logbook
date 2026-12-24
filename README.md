@@ -15,7 +15,8 @@ Aplikasi web pencatat riwayat operasional kendaraan berbasis **Progressive Web A
 * **Autentikasi Pengguna:** Sistem pendaftaran dan masuk (*login*) yang terintegrasi dengan Supabase Auth.
 * **Dashboard Ringkasan (`index.html`):** Pemantauan metrik utama kendaraan (total jarak tempuh, riwayat terkini, dan ringkasan operasional) serta formulir pencatatan cepat.
 * **Analisis Konsumsi BBM (`analytics/fuel_consumption.py`):** Mesin analitik Python yang menghitung konsumsi secara rinci dengan metode *full-to-full*: km/L berbobot jarak, L/100 km, biaya per km, tren regresi linear, rekap bulanan, efisiensi per merek BBM, distribusi & persentil, konsistensi, deteksi segmen menyimpang, perbandingan periode, tren harga per liter, profil per hari, skor efisiensi A–E, proyeksi jarak/biaya per tangki, dan temuan otomatis. Hasilnya tampil di dashboard.
-* **Riwayat Lengkap & Ekspor CSV (`logs.html`):** Log BBM dan log servis digabung dalam satu tampilan kronologis (dikelompokkan per bulan) dengan badge jenis, ringkasan biaya, pencarian gabungan, serta mode kalender. Tersedia fitur unduh laporan ke format `.csv`.
+* **Riwayat Lengkap & Ekspor CSV (`logs.html`):** Log BBM dan log servis digabung dalam satu tampilan kronologis (dikelompokkan per bulan) dengan badge jenis, ringkasan biaya, pencarian gabungan, filter rentang tanggal, serta mode kalender. Tersedia fitur unduh laporan ke format `.csv`.
+* **Backup & Restore JSON (`logs.html`):** Seluruh kendaraan, log BBM, dan log servis dapat diunduh dalam satu file JSON lalu dipulihkan kapan saja. Pemulihan membuat ulang kendaraan lebih dulu dan memetakan ulang relasi log ke ID kendaraan baru, dengan validasi skema dan progres per tahap.
 * **Aturan & Internal Komponen (`components.html`):** Daftar aturan interval KM/bulan, ambang peringatan, dan deskripsi tiap komponen, lengkap dengan pengingat servis yang dihitung dari riwayat log servis terakhir.
 * **Validasi Odometer Otomatis:** Menggunakan *database trigger* di PostgreSQL/Supabase untuk menjaga konsistensi pencatatan angka odometer.
 * **Keamanan Tingkat Baris (RLS):** Isolasi data ketat menggunakan *Row Level Security* Supabase sehingga pengguna hanya dapat mengakses dan mengelola data miliknya sendiri.
@@ -106,6 +107,7 @@ vehicle-logbook/
 │   │   │   ├── fuel-logs.js       # CRUD catatan BBM
 │   │   │   ├── maintenance-logs.js # CRUD catatan servis
 │   │   │   ├── active-logs.js     # Muat log BBM + servis sekali jalan (allSettled)
+│   │   │   ├── backup.js          # Ekspor & pulihkan seluruh data akun (JSON)
 │   │   │   └── catalog.js         # Harga BBM & katalog aturan komponen
 │   │   ├── auth-service.js
 │   │   ├── nearby-station-service.js  # Klien pencarian SPBU + fallback riwayat
@@ -124,6 +126,7 @@ vehicle-logbook/
 │       │   └── workshop.js        # Ekstraksi nota bengkel
 │       ├── component-rules.js     # Inferensi tipe motor & evaluasi keausan komponen
 │       ├── admin-guard.js         # Gerbang akses Admin bersama antar halaman
+│       ├── backup.js              # Bangun, validasi & ringkas payload backup JSON
 │       ├── date.js                # Helper kalender & format tanggal Indonesia
 │       ├── dom.js
 │       ├── forecast.js            # Km/hari, prediksi tanggal ganti & TCO
@@ -145,6 +148,7 @@ vehicle-logbook/
 ├── tests/
 │   ├── api-nearby-stations.test.js  # Unit test handler serverless SPBU
 │   ├── api-oil-reminder.test.js     # Unit test handler cron & kanal pengingat
+│   ├── backup.test.js               # Unit test payload, validasi & nama file backup
 │   ├── component-rules.test.js      # Unit test aturan komponen
 │   ├── components-view.test.js      # Unit test render kartu komponen
 │   ├── date.test.js                 # Unit test helper tanggal
