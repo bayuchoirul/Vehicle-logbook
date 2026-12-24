@@ -14,7 +14,7 @@ Aplikasi web pencatat riwayat operasional kendaraan berbasis **Progressive Web A
 
 * **Autentikasi Pengguna:** Sistem pendaftaran dan masuk (*login*) yang terintegrasi dengan Supabase Auth.
 * **Dashboard Ringkasan (`index.html`):** Pemantauan metrik utama kendaraan (total jarak tempuh, riwayat terkini, dan ringkasan operasional) serta formulir pencatatan cepat.
-* **Analisis Konsumsi BBM (`analytics/fuel_consumption.py`):** Mesin analitik Python yang menghitung konsumsi secara rinci dengan metode *full-to-full*: km/L berbobot jarak, L/100 km, biaya per km, tren regresi linear, rekap bulanan, efisiensi per merek BBM, proyeksi jarak per tangki, dan temuan otomatis. Hasilnya tampil di dashboard.
+* **Analisis Konsumsi BBM (`analytics/fuel_consumption.py`):** Mesin analitik Python yang menghitung konsumsi secara rinci dengan metode *full-to-full*: km/L berbobot jarak, L/100 km, biaya per km, tren regresi linear, rekap bulanan, efisiensi per merek BBM, distribusi & persentil, konsistensi, deteksi segmen menyimpang, perbandingan periode, tren harga per liter, profil per hari, skor efisiensi A–E, proyeksi jarak/biaya per tangki, dan temuan otomatis. Hasilnya tampil di dashboard.
 * **Riwayat Lengkap & Ekspor CSV (`logs.html`):** Log BBM dan log servis digabung dalam satu tampilan kronologis (dikelompokkan per bulan) dengan badge jenis, ringkasan biaya, pencarian gabungan, serta mode kalender. Tersedia fitur unduh laporan ke format `.csv`.
 * **Aturan & Internal Komponen (`components.html`):** Daftar aturan interval KM/bulan, ambang peringatan, dan deskripsi tiap komponen, lengkap dengan pengingat servis yang dihitung dari riwayat log servis terakhir.
 * **Validasi Odometer Otomatis:** Menggunakan *database trigger* di PostgreSQL/Supabase untuk menjaga konsistensi pencatatan angka odometer.
@@ -77,6 +77,7 @@ vehicle-logbook/
 │   │   │   │   ├── cache.js               # Cache analisis per kendaraan
 │   │   │   │   ├── api.js                 # Klien endpoint /api/fuel-consumption
 │   │   │   │   ├── sparkline.js           # Geometri & markup tren km/L
+│   │   │   │   ├── chart.js               # Grafik SVG beraksis + garis rata-rata
 │   │   │   │   └── body.js                # Markup laporan analisis
 │   │   │   ├── fuel-consumption.js # Section + status + re-export
 │   │   │   ├── modals.js          # Registry dialog (wiring saja)
@@ -147,6 +148,7 @@ vehicle-logbook/
 │   ├── date.test.js                 # Unit test helper tanggal
 │   ├── forecast.test.js             # Unit test prediksi perawatan & TCO
 │   ├── fuel-consumption-view.test.js # Unit test render kartu analisis BBM
+│   ├── fuel-consumption-advanced.test.js # Unit test grafik & kartu analitik lanjutan
 │   ├── metrics.test.js              # Unit test kalkulasi metrik & laporan
 │   ├── notification-service.test.js # Unit test notifikasi browser
 │   ├── offline-queue.test.js        # Unit test antrean offline
@@ -270,10 +272,17 @@ km/L   = jarak segmen ÷ total liter (termasuk akumulasi isi parsial)
 | `efficiency.confidence` | `high` (≥5 segmen), `medium` (≥3), `low`, atau `none` |
 | `cost.cost_per_km` / `cost_per_100km` | Biaya bahan bakar per kilometer |
 | `trend` | Regresi linear km/L per segmen: arah, slope, perubahan %, R² |
-| `monthly` | Liter, biaya, jarak, dan km/L per bulan |
+| `monthly` | Liter, biaya, jarak, km/L, dan delta km/L per bulan |
 | `brands` | Efisiensi per merek BBM, diurutkan terbaik |
-| `projection` | Jarak per tangki, biaya bulanan, estimasi biaya tahunan |
-| `insights` | Temuan otomatis (boros, tren menurun, isi parsial, selisih harga) |
+| `distribution` | Histogram km/L (bucket 30/35/40/45/50) + persentil p10–p90 |
+| `consistency` | Koefisien variasi, simpangan baku, rentang, label volatilitas |
+| `anomalies` | Segmen dengan |z| ≥ 1,5 beserta arah dan deviasi persen |
+| `comparison` | Rata-rata N segmen terakhir vs N segmen sebelumnya |
+| `price_trend` | Harga per liter antar pengisian: awal, akhir, min, max, perubahan % |
+| `weekday` | km/L berbobot jarak per hari (Sen–Min) |
+| `score` | Skor 0–100 + grade A–E dari efisiensi, konsistensi, dan tren |
+| `projection` | Jarak per tangki, hari per tangki, biaya harian/bulanan/tahunan |
+| `insights` | Temuan otomatis (boros, tren menurun, anomali, perbandingan periode, harga) |
 
 ### Menjalankan dari CLI
 

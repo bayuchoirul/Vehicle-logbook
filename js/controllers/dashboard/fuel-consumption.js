@@ -12,6 +12,7 @@ import { renderFuelConsumptionBody } from "./fuel-consumption/body.js";
 
 export { buildCacheKey } from "./fuel-consumption/cache.js";
 export { buildSparklinePath } from "./fuel-consumption/sparkline.js";
+export { buildChartGeometry, renderTrendChart } from "./fuel-consumption/chart.js";
 export { renderFuelConsumptionBody } from "./fuel-consumption/body.js";
 
 /**

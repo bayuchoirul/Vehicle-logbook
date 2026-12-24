@@ -1,4 +1,4 @@
-const CACHE_PREFIX = "vehicle_logbook_fuel_analysis_v1:";
+const CACHE_PREFIX = "vehicle_logbook_fuel_analysis_v2:";
 
 /**
  * Local cache for the Python fuel analysis.
