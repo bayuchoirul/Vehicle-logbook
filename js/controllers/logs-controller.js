@@ -41,6 +41,7 @@ import {
 import { buildLogTimeline, groupTimelineByMonth } from "../utils/log-timeline.js";
 import { ensureAdmin } from "../utils/admin-guard.js";
 import { createVehiclePageState } from "../utils/page-state.js";
+import { initThemeToggle } from "../utils/theme.js";
 import { buildMaintenanceForecast, computeKmPerDay } from "../utils/forecast.js";
 import {
   MAINTENANCE_CATEGORIES,
@@ -87,14 +88,14 @@ function renderAdminActions(kind, id) {
     <button
       type="button"
       data-edit-${kind}="${safeId}"
-      class="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-100"
+      class="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-500/20"
     >
       Edit
     </button>
     <button
       type="button"
       data-delete-${kind}="${safeId}"
-      class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+      class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
     >
       Hapus
     </button>
@@ -118,13 +119,13 @@ function renderLogRow({ kindBadgeHtml, title, badgesHtml, metaLine, cost, adminA
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2">
           ${kindBadgeHtml}
-          <p class="text-sm font-bold text-slate-900">${escapeHtml(title)}</p>
+          <p class="text-sm font-bold text-slate-900 dark:text-slate-100">${escapeHtml(title)}</p>
           ${badgesHtml}
         </div>
-        <p class="mt-1 text-xs text-slate-500">${metaLine}</p>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">${metaLine}</p>
       </div>
       <div class="flex items-center gap-2">
-        <p class="text-sm font-bold text-slate-900">${escapeHtml(formatIDR(cost))}</p>
+        <p class="text-sm font-bold text-slate-900 dark:text-slate-100">${escapeHtml(formatIDR(cost))}</p>
         ${adminActionsHtml}
       </div>
     </div>
@@ -145,9 +146,9 @@ function renderSummary() {
     `<span class="rounded-full px-2.5 py-1 tabular-nums ${classes}">${escapeHtml(text)}</span>`;
 
   container.innerHTML = [
-    chip("bg-sky-50 text-sky-700", `BBM ${fuelCount}`),
-    chip("bg-amber-50 text-amber-800", `Servis ${maintCount}`),
-    chip("bg-slate-100 text-slate-700", `Total ${formatIDR(totalCost)}`)
+    chip("bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300", `BBM ${fuelCount}`),
+    chip("bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300", `Servis ${maintCount}`),
+    chip("bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300", `Total ${formatIDR(totalCost)}`)
   ].join("");
 }
 
@@ -157,12 +158,12 @@ function renderSummary() {
  */
 function buildFuelRow(f) {
   const badgesHtml = `
-    <span class="rounded-md bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-700">
+    <span class="rounded-md bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
       ${formatLiters(f.liters)}
     </span>
     ${
       f.is_full_tank
-        ? `<span class="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">Full Tank</span>`
+        ? `<span class="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">Full Tank</span>`
         : ""
     }
   `;
@@ -172,7 +173,7 @@ function buildFuelRow(f) {
   )} km${f.station_name ? ` • ${escapeHtml(f.station_name)}` : ""}`;
 
   return renderLogRow({
-    kindBadgeHtml: `<span class="rounded-md bg-sky-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">BBM</span>`,
+    kindBadgeHtml: `<span class="rounded-md bg-sky-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white dark:bg-sky-500 dark:text-slate-900">BBM</span>`,
     title: f.fuel_brand || "BBM",
     badgesHtml,
     metaLine,
@@ -188,7 +189,7 @@ function buildFuelRow(f) {
 function buildMaintRow(m) {
   const catLabel = MAINTENANCE_CATEGORIES[m.category] || m.category;
   const badgesHtml = `
-    <span class="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
+    <span class="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
       ${escapeHtml(catLabel)}
     </span>
   `;
@@ -200,7 +201,7 @@ function buildMaintRow(m) {
   }`;
 
   return renderLogRow({
-    kindBadgeHtml: `<span class="rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">Servis</span>`,
+    kindBadgeHtml: `<span class="rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white dark:bg-amber-400 dark:text-slate-900">Servis</span>`,
     title: m.title,
     badgesHtml,
     metaLine,
@@ -214,8 +215,19 @@ function renderViewModeToggle() {
   const calendarBtn = qs("#view-mode-calendar");
   if (!listBtn || !calendarBtn) return;
 
-  const activeClasses = ["bg-white", "text-slate-900", "shadow-xs"];
-  const inactiveClasses = ["text-slate-600", "hover:text-slate-900"];
+  const activeClasses = [
+    "bg-white",
+    "text-slate-900",
+    "shadow-xs",
+    "dark:bg-slate-700",
+    "dark:text-white"
+  ];
+  const inactiveClasses = [
+    "text-slate-600",
+    "hover:text-slate-900",
+    "dark:text-slate-300",
+    "dark:hover:text-white"
+  ];
   const isCalendar = state.viewMode === "calendar";
 
   const activeEl = isCalendar ? calendarBtn : listBtn;
@@ -395,9 +407,28 @@ function setBackupStatus(message, tone = "info") {
   if (!el) return;
 
   el.textContent = message;
-  el.classList.remove("hidden", "text-slate-500", "text-emerald-700", "text-rose-700");
+  el.classList.remove(
+    "hidden",
+    "text-slate-500",
+    "text-emerald-700",
+    "text-rose-700",
+    "dark:text-slate-400",
+    "dark:text-emerald-300",
+    "dark:text-rose-300"
+  );
   el.classList.add(
-    tone === "success" ? "text-emerald-700" : tone === "error" ? "text-rose-700" : "text-slate-500"
+    tone === "success"
+      ? "text-emerald-700"
+      : tone === "error"
+        ? "text-rose-700"
+        : "text-slate-500"
+  );
+  el.classList.add(
+    tone === "success"
+      ? "dark:text-emerald-300"
+      : tone === "error"
+        ? "dark:text-rose-300"
+        : "dark:text-slate-400"
   );
 }
 
@@ -502,7 +533,7 @@ function renderLogsList() {
   });
 
   if (!timeline.length) {
-    container.innerHTML = `<p class="py-8 text-center text-sm text-slate-500">Tidak ada catatan BBM atau servis yang cocok.</p>`;
+    container.innerHTML = `<p class="py-8 text-center text-sm text-slate-500 dark:text-slate-400">Tidak ada catatan BBM atau servis yang cocok.</p>`;
     return;
   }
 
@@ -510,10 +541,10 @@ function renderLogsList() {
     .map(
       (group) => `
         <div class="flex items-center justify-between gap-2 pt-3 pb-1">
-          <p class="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+          <p class="text-[11px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">
             ${escapeHtml(group.monthKey ? formatMonthYearID(group.monthKey) : "Tanpa tanggal")}
           </p>
-          <span class="text-[11px] font-semibold text-slate-400 tabular-nums">
+          <span class="text-[11px] font-semibold text-slate-400 tabular-nums dark:text-slate-500">
             ${group.entries.length} catatan
           </span>
         </div>
@@ -850,6 +881,10 @@ async function initLogsPage() {
     state.isAdmin = isAdminUser(user);
     renderUserRoleBadge(user.email || "", state.isAdmin);
     bindLogsEvents();
+    initThemeToggle({
+      button: /** @type {HTMLElement | null} */ (qs("[data-theme-toggle]")),
+      metaThemeColor: qs('meta[name="theme-color"]')
+    });
 
     state.vehicles = await listVehicles();
     state.activeVehicleId = resolveInitialVehicleId(state.vehicles);

@@ -130,7 +130,7 @@ export function renderReminderCard(row) {
   const chipsHtml = chips
     .map(
       (chip) =>
-        `<span class="rounded-md bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-slate-600 tabular-nums ring-1 ring-slate-200">${escapeHtml(
+        `<span class="rounded-md bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-slate-600 tabular-nums ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700">${escapeHtml(
           chip
         )}</span>`
     )
@@ -141,24 +141,24 @@ export function renderReminderCard(row) {
       <span class="absolute inset-y-0 left-0 w-1 ${theme.accent}"></span>
       <div class="flex flex-wrap items-start justify-between gap-2">
         <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-          <p class="text-sm font-bold text-slate-900 break-words">${escapeHtml(row.categoryName)}</p>
+          <p class="text-sm font-bold text-slate-900 break-words dark:text-slate-100">${escapeHtml(row.categoryName)}</p>
           <span class="rounded-md px-2 py-0.5 text-[10px] font-bold tracking-wide ${typeInfo.cls}">
             ${escapeHtml(typeInfo.label)}
           </span>
-          <span class="rounded-md bg-slate-200/80 px-2 py-0.5 text-[10px] font-bold tracking-wide text-slate-700">
+          <span class="rounded-md bg-slate-200/80 px-2 py-0.5 text-[10px] font-bold tracking-wide text-slate-700 dark:bg-slate-700 dark:text-slate-200">
             ${escapeHtml(row.badgeLabel)}
           </span>
         </div>
         ${statusBadge(row.status, statusText, "text-[11px]")}
       </div>
 
-      <p class="mt-1 text-xs text-slate-500">${escapeHtml(historyLine)}</p>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">${escapeHtml(historyLine)}</p>
 
       <div class="mt-2 flex items-center gap-2">
-        <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200/80">
+        <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-700">
           <div class="${theme.bar} h-full rounded-full transition-all" style="width: ${barWidth}%"></div>
         </div>
-        <span class="shrink-0 text-[10px] font-bold text-slate-500 tabular-nums">${wearPct}%</span>
+        <span class="shrink-0 text-[10px] font-bold text-slate-500 tabular-nums dark:text-slate-400">${wearPct}%</span>
       </div>
 
       ${
@@ -179,7 +179,7 @@ export function renderReminderCard(row) {
  */
 export function buildRuleGroupCards(rules, badgeLabels = {}) {
   if (!rules.length) {
-    return `<p class="col-span-full rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-6 text-center text-sm text-slate-500">Belum ada aturan komponen untuk kendaraan ini.</p>`;
+    return `<p class="col-span-full rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-950/40 dark:text-slate-400">Belum ada aturan komponen untuk kendaraan ini.</p>`;
   }
 
   /** @type {Map<string, import("../../types.js").VehicleComponentRule[]>} */
@@ -210,7 +210,7 @@ export function buildRuleGroupCards(rules, badgeLabels = {}) {
           return `
             <li class="py-2.5">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <p class="text-sm font-semibold text-slate-900 break-words">${escapeHtml(
+                <p class="text-sm font-semibold text-slate-900 break-words dark:text-slate-100">${escapeHtml(
                   rule.category_name
                 )}</p>
                 <span class="rounded-md px-2 py-0.5 text-[10px] font-bold tracking-wide ${typeInfo.cls}">
@@ -219,7 +219,7 @@ export function buildRuleGroupCards(rules, badgeLabels = {}) {
               </div>
               ${
                 rule.description
-                  ? `<p class="mt-0.5 text-[11px] text-slate-500 break-words">${escapeHtml(
+                  ? `<p class="mt-0.5 text-[11px] text-slate-500 break-words dark:text-slate-400">${escapeHtml(
                       rule.description
                     )}</p>`
                   : ""
@@ -227,13 +227,13 @@ export function buildRuleGroupCards(rules, badgeLabels = {}) {
               <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
                 ${
                   chips.length
-                    ? `<span class="rounded-md bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700 tabular-nums ring-1 ring-sky-100">Tiap ${escapeHtml(
+                    ? `<span class="rounded-md bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700 tabular-nums ring-1 ring-sky-100 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-500/30">Tiap ${escapeHtml(
                         chips.join(" / ")
                       )}</span>`
-                    : `<span class="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">Tanpa batas baku</span>`
+                    : `<span class="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">Tanpa batas baku</span>`
                 }
-                <span class="rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 tabular-nums ring-1 ring-amber-100">Warn ${warnPct}%</span>
-                <span class="rounded-md bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 tabular-nums ring-1 ring-rose-100">Crit ${critPct}%</span>
+                <span class="rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 tabular-nums ring-1 ring-amber-100 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30">Warn ${warnPct}%</span>
+                <span class="rounded-md bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 tabular-nums ring-1 ring-rose-100 dark:bg-rose-500/15 dark:text-rose-300 dark:ring-rose-500/30">Crit ${critPct}%</span>
               </div>
             </li>
           `;
@@ -241,17 +241,17 @@ export function buildRuleGroupCards(rules, badgeLabels = {}) {
         .join("");
 
       return `
-        <div class="rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs transition hover:border-sky-200">
+        <div class="rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs transition hover:border-sky-200 dark:border-slate-800 dark:bg-slate-950/40 dark:hover:border-sky-500/40">
           <div class="flex items-center justify-between gap-2">
-            <span class="rounded-md bg-slate-900 px-2 py-0.5 text-[10px] font-bold tracking-wide text-white">
+            <span class="rounded-md bg-slate-900 px-2 py-0.5 text-[10px] font-bold tracking-wide text-white dark:bg-slate-700">
               ${escapeHtml(badge)}
             </span>
-            <span class="text-[11px] font-semibold text-slate-500 tabular-nums">${groupRules.length} komponen</span>
+            <span class="text-[11px] font-semibold text-slate-500 tabular-nums dark:text-slate-400">${groupRules.length} komponen</span>
           </div>
-          <p class="mt-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+          <p class="mt-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
             ${escapeHtml(badgeLabels[badge] || badge)}
           </p>
-          <ul class="mt-1 divide-y divide-slate-100">${rowsHtml}</ul>
+          <ul class="mt-1 divide-y divide-slate-100 dark:divide-slate-800">${rowsHtml}</ul>
         </div>
       `;
     })

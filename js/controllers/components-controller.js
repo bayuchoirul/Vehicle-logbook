@@ -10,6 +10,7 @@ import {
 } from "../utils/component-rules.js";
 import { getLocalTodayIso } from "../utils/date.js";
 import { createVehiclePageState } from "../utils/page-state.js";
+import { initThemeToggle } from "../utils/theme.js";
 import {
   escapeHtml,
   populateVehicleSelect,
@@ -172,7 +173,7 @@ function renderReminders(model) {
   setText("#reminders-count", `${filteredRows.length} komponen`);
   setHtml(
     "#reminders-subtitle",
-    `Odometer: <strong class="text-slate-700 tabular-nums">${formatNumber(
+    `Odometer: <strong class="text-slate-700 tabular-nums dark:text-slate-200">${formatNumber(
       currentOdometer,
       0
     )} km</strong> • ${escapeHtml(typeLabel)} • Diurutkan dari yang paling mendesak`
@@ -184,7 +185,7 @@ function renderReminders(model) {
   setHtml(
     "#service-reminders-list",
     oilHtml + rowsHtml ||
-      `<p class="text-sm text-slate-500">Belum ada komponen untuk kendaraan ini.</p>`
+      `<p class="text-sm text-slate-500 dark:text-slate-400">Belum ada komponen untuk kendaraan ini.</p>`
   );
 }
 
@@ -197,7 +198,7 @@ function renderRules(model) {
   setText("#rules-count", `${filteredRules.length} aturan`);
   setHtml(
     "#rules-subtitle",
-    `Jenis: <strong class="text-slate-700">${escapeHtml(
+    `Jenis: <strong class="text-slate-700 dark:text-slate-200">${escapeHtml(
       typeLabel
     )}</strong> • Sumber: tabel <code>vehicle_component_rules</code>`
   );
@@ -284,6 +285,10 @@ async function initComponentsPage() {
     state.isAdmin = isAdminUser(user);
     renderUserRoleBadge(user.email || "", state.isAdmin);
     bindEvents();
+    initThemeToggle({
+      button: /** @type {HTMLElement | null} */ (qs("[data-theme-toggle]")),
+      metaThemeColor: qs('meta[name="theme-color"]')
+    });
 
     const [vehicles, componentRules] = await Promise.all([
       listVehicles(),

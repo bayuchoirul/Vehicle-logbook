@@ -27,11 +27,13 @@ const KIND_STYLES = {
 
 const REMINDER_STYLES = {
   amber: {
-    solid: "border border-dashed border-amber-500 bg-amber-50 text-amber-800",
+    solid:
+      "border border-dashed border-amber-500 bg-amber-50 text-amber-800 dark:border-amber-500/60 dark:bg-amber-500/15 dark:text-amber-300",
     dot: "border-2 border-amber-500 bg-transparent"
   },
   rose: {
-    solid: "border border-dashed border-rose-500 bg-rose-50 text-rose-700",
+    solid:
+      "border border-dashed border-rose-500 bg-rose-50 text-rose-700 dark:border-rose-500/60 dark:bg-rose-500/15 dark:text-rose-300",
     dot: "border-2 border-rose-500 bg-transparent"
   }
 };
@@ -327,23 +329,23 @@ function renderMobileDot(entry) {
  */
 function renderCell(cell, cellEntries, selectedDate) {
   if (!cell.inMonth) {
-    return `<div class="min-h-[4.25rem] rounded-lg border border-transparent bg-slate-50/60 p-1.5 md:min-h-[6rem]"></div>`;
+    return `<div class="min-h-[4.25rem] rounded-lg border border-transparent bg-slate-50/60 p-1.5 md:min-h-[6rem] dark:bg-slate-800/40"></div>`;
   }
 
   const selected = selectedDate === cell.iso;
   const base =
     "flex min-h-[4.25rem] w-full flex-col rounded-lg border p-1.5 text-left transition md:min-h-[6rem]";
   const tone = selected
-    ? "border-sky-500 bg-sky-50 ring-1 ring-sky-500"
+    ? "border-sky-500 bg-sky-50 ring-1 ring-sky-500 dark:border-sky-500 dark:bg-sky-500/15 dark:ring-sky-500"
     : cell.isToday
-      ? "border-sky-300 bg-white hover:bg-sky-50/60"
-      : "border-slate-200 bg-white hover:bg-slate-50";
+      ? "border-sky-300 bg-white hover:bg-sky-50/60 dark:border-sky-500/50 dark:bg-slate-900 dark:hover:bg-sky-500/10"
+      : "border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800";
 
   const desktopBadges = cellEntries.slice(0, 2).map(renderDesktopBadge).join("");
   const extra = cellEntries.length - 2;
   const extraHtml =
     extra > 0
-      ? `<span class="block text-[10px] font-semibold text-slate-500">+${extra} lainnya</span>`
+      ? `<span class="block text-[10px] font-semibold text-slate-500 dark:text-slate-400">+${extra} lainnya</span>`
       : "";
 
   const mobileDots = cellEntries.slice(0, 3).map(renderMobileDot).join("");
@@ -356,7 +358,11 @@ function renderCell(cell, cellEntries, selectedDate) {
       class="${base} ${tone}"
     >
       <span class="text-[11px] font-bold tabular-nums ${
-        selected ? "text-sky-700" : cell.isToday ? "text-sky-700" : "text-slate-700"
+        selected
+          ? "text-sky-700 dark:text-sky-300"
+          : cell.isToday
+            ? "text-sky-700 dark:text-sky-300"
+            : "text-slate-700 dark:text-slate-200"
       }">${cell.day}</span>
       <span class="mt-1 hidden w-full flex-col gap-0.5 md:flex">${desktopBadges}${extraHtml}</span>
       <span class="mt-1 flex flex-wrap items-center gap-1 md:hidden">${mobileDots}</span>
@@ -380,35 +386,35 @@ function renderCalendarHeader(grid, totalCost, transactionCount) {
           type="button"
           data-cal-nav="-1"
           aria-label="Bulan sebelumnya"
-          class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50"
+          class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
         >
           &lsaquo;
         </button>
-        <p class="min-w-[8.5rem] text-center text-sm font-bold text-slate-900">${escapeHtml(
+        <p class="min-w-[8.5rem] text-center text-sm font-bold text-slate-900 dark:text-slate-100">${escapeHtml(
           grid.label
         )}</p>
         <button
           type="button"
           data-cal-nav="1"
           aria-label="Bulan berikutnya"
-          class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50"
+          class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
         >
           &rsaquo;
         </button>
         <button
           type="button"
           data-cal-today
-          class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50"
+          class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
         >
           Hari Ini
         </button>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <span class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 tabular-nums">
+        <span class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 tabular-nums dark:bg-slate-800 dark:text-slate-300">
           ${escapeHtml(formatIDR(totalCost))}
         </span>
-        <span class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 tabular-nums">
+        <span class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 tabular-nums dark:bg-slate-800 dark:text-slate-300">
           ${transactionCount} transaksi
         </span>
       </div>
@@ -424,8 +430,8 @@ function renderCalendarHeader(grid, totalCost, transactionCount) {
  */
 function renderCalendarLegend(showReminders) {
   return `
-    <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-y border-slate-100 py-2">
-      <div class="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-600">
+    <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-y border-slate-100 py-2 dark:border-slate-800">
+      <div class="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-600 dark:text-slate-400">
         <span class="inline-flex items-center gap-1.5">
           <span class="h-2 w-2 rounded-full bg-sky-600"></span> Isi BBM
         </span>
@@ -440,12 +446,12 @@ function renderCalendarLegend(showReminders) {
         </span>
       </div>
 
-      <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+      <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-400">
         <input
           type="checkbox"
           id="calendar-show-reminders"
           ${showReminders ? "checked" : ""}
-          class="h-3.5 w-3.5 rounded border-slate-300 text-sky-600"
+          class="h-3.5 w-3.5 rounded border-slate-300 text-sky-600 dark:border-slate-600 dark:bg-slate-800"
         />
         Tampilkan Pengingat Jatuh Tempo
       </label>
@@ -475,15 +481,15 @@ function renderCalendarPanel({
   addButtonDate
 }) {
   return `
-    <div class="mt-4 border-t border-slate-100 pt-3">
+    <div class="mt-4 border-t border-slate-100 pt-3 dark:border-slate-800">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <p class="text-sm font-bold text-slate-900">${escapeHtml(panelTitle)}</p>
+        <p class="text-sm font-bold text-slate-900 dark:text-slate-100">${escapeHtml(panelTitle)}</p>
         ${
           selectedDate
             ? `<button
                 type="button"
                 data-cal-show-all
-                class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50"
+                class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
               >
                 Tampilkan Semua Bulan
               </button>`
@@ -494,13 +500,13 @@ function renderCalendarPanel({
       <div class="mt-2">
         ${
           panelEntries.length
-            ? `<div class="divide-y divide-slate-100">${panelRows}</div>`
-            : `<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-6 text-center">
-                <p class="text-sm text-slate-500">${escapeHtml(emptyMessage)}</p>
+            ? `<div class="divide-y divide-slate-100 dark:divide-slate-800">${panelRows}</div>`
+            : `<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-6 text-center dark:border-slate-700 dark:bg-slate-950/40">
+                <p class="text-sm text-slate-500 dark:text-slate-400">${escapeHtml(emptyMessage)}</p>
                 <button
                   type="button"
                   data-add-log-date="${escapeHtml(addButtonDate)}"
-                  class="mt-3 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-sky-700"
+                  class="mt-3 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-sky-700 dark:bg-sky-500 dark:text-slate-900 dark:hover:bg-sky-400"
                 >
                   + Tambah Log di Tanggal Ini
                 </button>
@@ -629,12 +635,12 @@ export function renderReminderRow(entry, todayIso = getLocalTodayIso()) {
     <div class="flex flex-wrap items-center justify-between gap-2 py-3">
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2">
-          <p class="text-sm font-bold text-slate-900">${escapeHtml(entry.title)}</p>
+          <p class="text-sm font-bold text-slate-900 dark:text-slate-100">${escapeHtml(entry.title)}</p>
           <span class="rounded-full px-2 py-0.5 text-[10px] font-bold ${style.solid}">${escapeHtml(
             statusText
           )}</span>
         </div>
-        <p class="mt-0.5 text-[11px] text-slate-500 tabular-nums">Jatuh tempo: ${escapeHtml(
+        <p class="mt-0.5 text-[11px] text-slate-500 tabular-nums dark:text-slate-400">Jatuh tempo: ${escapeHtml(
           formatDateID(entry.date)
         )}</p>
       </div>
@@ -645,7 +651,7 @@ export function renderReminderRow(entry, todayIso = getLocalTodayIso()) {
                 href="${escapeHtml(entry.whatsappUrl)}"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20"
               >
                 Kirim WhatsApp
               </a>`
@@ -655,7 +661,7 @@ export function renderReminderRow(entry, todayIso = getLocalTodayIso()) {
           quickHref
             ? `<a
                 href="${escapeHtml(quickHref)}"
-                class="rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-slate-800"
+                class="rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
               >
                 ${escapeHtml(quickLabel)}
               </a>`

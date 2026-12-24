@@ -1,40 +1,66 @@
 <!DOCTYPE html>
-<html lang="id" class="h-full bg-slate-50">
+<html lang="id" class="h-full bg-slate-50 dark:bg-slate-950">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0284c7" />
   <title>Aturan &amp; Komponen — Vehicle Logbook</title>
+  <script>
+    // Apply the stored theme before first paint so dark mode never flashes white.
+    (function () {
+      try {
+        var stored = localStorage.getItem("vehicle-logbook-theme") || "system";
+        var dark =
+          stored === "dark" ||
+          (stored !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        if (dark) document.documentElement.classList.add("dark");
+      } catch (e) {}
+    })();
+  </script>
   <link rel="manifest" href="./manifest.webmanifest" crossorigin="use-credentials" />
   <link rel="stylesheet" href="./css/output.css" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 </head>
-<body class="min-h-full overflow-x-clip bg-slate-50 text-slate-900 antialiased">
-  <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+<body class="min-h-full overflow-x-clip bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
+  <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
     <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
       <div class="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
-        <a href="./index.html" class="shrink-0 text-sm font-bold tracking-tight text-slate-900 sm:text-base">
+        <a href="./index.html" class="shrink-0 text-sm font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-base">
           Vehicle Logbook
         </a>
-        <nav class="flex items-center gap-1 rounded-xl bg-slate-100 p-1 text-xs font-semibold">
-          <a href="./index.html" class="rounded-lg px-2.5 py-1.5 text-slate-600 hover:text-slate-900 sm:px-3">
+        <nav class="flex items-center gap-1 rounded-xl bg-slate-100 p-1 text-xs font-semibold dark:bg-slate-800">
+          <a href="./index.html" class="rounded-lg px-2.5 py-1.5 text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white sm:px-3">
             Dashboard
           </a>
-          <a href="./logs.html" class="rounded-lg px-2.5 py-1.5 text-slate-600 hover:text-slate-900 sm:px-3">
+          <a href="./logs.html" class="rounded-lg px-2.5 py-1.5 text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white sm:px-3">
             Riwayat Log
           </a>
-          <a href="./components.html" class="rounded-lg bg-white px-2.5 py-1.5 text-slate-900 shadow-xs sm:px-3">
+          <a href="./components.html" class="rounded-lg bg-white px-2.5 py-1.5 text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white sm:px-3">
             Aturan &amp; Komponen
           </a>
         </nav>
       </div>
 
       <div class="flex shrink-0 items-center gap-2">
-        <span id="user-email" class="hidden max-w-[220px] truncate text-xs text-slate-500 md:inline"></span>
+        <span id="user-email" class="hidden max-w-[220px] truncate text-xs text-slate-500 dark:text-slate-400 md:inline"></span>
+        <button
+          type="button"
+          data-theme-toggle
+          aria-label="Ganti mode terang atau gelap"
+          aria-pressed="false"
+          class="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+        >
+          <svg class="h-4 w-4 dark:hidden" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <path d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm0 12a4 4 0 100-8 4 4 0 000 8zm0 1a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM2 10a1 1 0 011-1h1a1 1 0 110 2H3a1 1 0 01-1-1zm13 0a1 1 0 011-1h1a1 1 0 110 2h-1a1 1 0 01-1-1zM4.2 4.2a1 1 0 011.4 0l.7.7a1 1 0 11-1.4 1.4l-.7-.7a1 1 0 010-1.4zm9.5 9.5a1 1 0 011.4 0l.7.7a1 1 0 11-1.4 1.4l-.7-.7a1 1 0 010-1.4zm1.4-9.5a1 1 0 010 1.4l-.7.7a1 1 0 11-1.4-1.4l.7-.7a1 1 0 011.4 0zM5.6 13.7a1 1 0 010 1.4l-.7.7a1 1 0 11-1.4-1.4l.7-.7a1 1 0 011.4 0z" />
+          </svg>
+          <svg class="hidden h-4 w-4 dark:block" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <path d="M17.3 12.3a7.5 7.5 0 01-9.6-9.6 7.5 7.5 0 109.6 9.6z" />
+          </svg>
+        </button>
         <button
           type="button"
           id="btn-signout"
-          class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+          class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
         >
           Keluar
         </button>
@@ -44,11 +70,11 @@
 
   <main class="mx-auto w-full max-w-6xl space-y-4 px-3.5 py-4 sm:space-y-5 sm:px-6 sm:py-6">
     <!-- Vehicle Selector -->
-    <section class="flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:p-3.5">
+    <section class="flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:p-3.5 dark:border-slate-800 dark:bg-slate-900">
       <select
         id="components-vehicle-selector"
         aria-label="Pilih kendaraan"
-        class="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:border-sky-500 focus:outline-none sm:w-auto sm:max-w-xs"
+        class="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:border-sky-500 focus:outline-none sm:w-auto sm:max-w-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
       >
         <option value="">Memuat kendaraan...</option>
       </select>
@@ -56,7 +82,7 @@
       <select
         id="components-badge-filter"
         aria-label="Filter grup komponen"
-        class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-sky-500 focus:outline-none sm:w-auto"
+        class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-sky-500 focus:outline-none sm:w-auto dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
       >
         <option value="ALL">Semua Grup</option>
       </select>
@@ -65,15 +91,15 @@
     <!-- Empty State -->
     <section
       id="components-empty-banner"
-      class="hidden rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center sm:p-10"
+      class="hidden rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center sm:p-10 dark:border-slate-700 dark:bg-slate-900"
     >
-      <h2 class="text-base font-bold text-slate-900 sm:text-lg">Belum Ada Kendaraan Terdaftar</h2>
-      <p class="mx-auto mt-1 max-w-md text-xs text-slate-600 sm:text-sm">
+      <h2 class="text-base font-bold text-slate-900 sm:text-lg dark:text-slate-100">Belum Ada Kendaraan Terdaftar</h2>
+      <p class="mx-auto mt-1 max-w-md text-xs text-slate-600 sm:text-sm dark:text-slate-400">
         Tambahkan kendaraan di Dashboard untuk melihat aturan komponen dan pengingat servis dari riwayat log.
       </p>
       <a
         href="./index.html"
-        class="mt-4 inline-block w-full rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-700 sm:w-auto"
+        class="mt-4 inline-block w-full rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-700 sm:w-auto dark:bg-sky-500 dark:hover:bg-sky-400"
       >
         Buka Dashboard
       </a>
@@ -81,7 +107,7 @@
 
     <div id="components-main" class="space-y-4 sm:space-y-5">
       <!-- Hero -->
-      <section class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-sky-600 via-sky-700 to-indigo-700 p-5 text-white shadow-lg sm:p-6">
+      <section class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-sky-600 via-sky-700 to-indigo-700 p-5 text-white shadow-lg sm:p-6 dark:from-sky-800 dark:via-sky-900 dark:to-indigo-950 dark:ring-1 dark:ring-slate-800">
         <div class="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-white/10"></div>
         <div class="pointer-events-none absolute -bottom-20 right-24 h-40 w-40 rounded-full bg-white/5"></div>
 
@@ -111,79 +137,79 @@
 
       <!-- Summary -->
       <section class="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
-        <div class="relative overflow-hidden rounded-xl border border-rose-200 bg-white p-3.5 shadow-xs">
+        <div class="relative overflow-hidden rounded-xl border border-rose-200 bg-white p-3.5 shadow-xs dark:border-rose-500/30 dark:bg-slate-900">
           <span class="absolute inset-x-0 top-0 h-1 bg-rose-500"></span>
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
-              <p class="text-[11px] font-semibold text-rose-700">Terlambat</p>
-              <p id="summary-overdue" class="mt-1 text-2xl font-bold text-rose-700 tabular-nums">0</p>
+              <p class="text-[11px] font-semibold text-rose-700 dark:text-rose-300">Terlambat</p>
+              <p id="summary-overdue" class="mt-1 text-2xl font-bold text-rose-700 tabular-nums dark:text-rose-300">0</p>
             </div>
-            <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-rose-50 text-rose-600">
+            <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4" aria-hidden="true">
                 <path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
             </span>
           </div>
-          <p class="mt-1 text-[10px] text-slate-500">Lewat jadwal servis</p>
+          <p class="mt-1 text-[10px] text-slate-500 dark:text-slate-400">Lewat jadwal servis</p>
         </div>
 
-        <div class="relative overflow-hidden rounded-xl border border-amber-200 bg-white p-3.5 shadow-xs">
+        <div class="relative overflow-hidden rounded-xl border border-amber-200 bg-white p-3.5 shadow-xs dark:border-amber-500/30 dark:bg-slate-900">
           <span class="absolute inset-x-0 top-0 h-1 bg-amber-500"></span>
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
-              <p class="text-[11px] font-semibold text-amber-800">Segera Servis</p>
-              <p id="summary-due-soon" class="mt-1 text-2xl font-bold text-amber-700 tabular-nums">0</p>
+              <p class="text-[11px] font-semibold text-amber-800 dark:text-amber-300">Segera Servis</p>
+              <p id="summary-due-soon" class="mt-1 text-2xl font-bold text-amber-700 tabular-nums dark:text-amber-300">0</p>
             </div>
-            <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-600">
+            <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4" aria-hidden="true">
                 <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
             </span>
           </div>
-          <p class="mt-1 text-[10px] text-slate-500">≤ 500 km atau ≤ 30 hari</p>
+          <p class="mt-1 text-[10px] text-slate-500 dark:text-slate-400">≤ 500 km atau ≤ 30 hari</p>
         </div>
 
-        <div class="relative overflow-hidden rounded-xl border border-emerald-200 bg-white p-3.5 shadow-xs">
+        <div class="relative overflow-hidden rounded-xl border border-emerald-200 bg-white p-3.5 shadow-xs dark:border-emerald-500/30 dark:bg-slate-900">
           <span class="absolute inset-x-0 top-0 h-1 bg-emerald-500"></span>
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
-              <p class="text-[11px] font-semibold text-emerald-800">Terjadwal</p>
-              <p id="summary-scheduled" class="mt-1 text-2xl font-bold text-emerald-700 tabular-nums">0</p>
+              <p class="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">Terjadwal</p>
+              <p id="summary-scheduled" class="mt-1 text-2xl font-bold text-emerald-700 tabular-nums dark:text-emerald-300">0</p>
             </div>
-            <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-600">
+            <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4" aria-hidden="true">
                 <path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
             </span>
           </div>
-          <p class="mt-1 text-[10px] text-slate-500">Masih dalam batas aman</p>
+          <p class="mt-1 text-[10px] text-slate-500 dark:text-slate-400">Masih dalam batas aman</p>
         </div>
 
-        <div class="relative overflow-hidden rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs">
+        <div class="relative overflow-hidden rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <span class="absolute inset-x-0 top-0 h-1 bg-slate-400"></span>
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
-              <p class="text-[11px] font-semibold text-slate-600">Tanpa Riwayat</p>
-              <p id="summary-no-history" class="mt-1 text-2xl font-bold text-slate-700 tabular-nums">0</p>
+              <p class="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Tanpa Riwayat</p>
+              <p id="summary-no-history" class="mt-1 text-2xl font-bold text-slate-700 tabular-nums dark:text-slate-200">0</p>
             </div>
-            <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500">
+            <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4" aria-hidden="true">
                 <circle cx="12" cy="12" r="9" /><path d="M12 8v4m0 4h.01" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
             </span>
           </div>
-          <p class="mt-1 text-[10px] text-slate-500">Belum pernah dicatat</p>
+          <p class="mt-1 text-[10px] text-slate-500 dark:text-slate-400">Belum pernah dicatat</p>
         </div>
       </section>
 
       <!-- Service Reminders -->
-      <section class="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+      <section class="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800 dark:bg-slate-900">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="min-w-0">
-            <h2 class="text-sm font-bold text-slate-900">Pengingat Servis dari Riwayat Log</h2>
-            <p id="reminders-subtitle" class="text-xs text-slate-500">—</p>
+            <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Pengingat Servis dari Riwayat Log</h2>
+            <p id="reminders-subtitle" class="text-xs text-slate-500 dark:text-slate-400">—</p>
           </div>
-          <span id="reminders-count" class="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 tabular-nums">
+          <span id="reminders-count" class="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 tabular-nums dark:bg-slate-800 dark:text-slate-300">
             0 komponen
           </span>
         </div>
@@ -191,13 +217,13 @@
       </section>
 
       <!-- Component Rules -->
-      <section class="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+      <section class="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800 dark:bg-slate-900">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="min-w-0">
-            <h2 class="text-sm font-bold text-slate-900">Aturan &amp; Internal Komponen</h2>
-            <p id="rules-subtitle" class="text-xs text-slate-500">—</p>
+            <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Aturan &amp; Internal Komponen</h2>
+            <p id="rules-subtitle" class="text-xs text-slate-500 dark:text-slate-400">—</p>
           </div>
-          <span id="rules-count" class="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 tabular-nums">
+          <span id="rules-count" class="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 tabular-nums dark:bg-slate-800 dark:text-slate-300">
             0 aturan
           </span>
         </div>
