@@ -11,6 +11,7 @@ import { getVehicleMotorType, inferMotorType } from "../utils/component-rules.js
 import { ensureAdmin } from "../utils/admin-guard.js";
 import { bindCollapsibleActionGuards, initCollapsibleSections } from "../utils/collapsible.js";
 import { createVehiclePageState } from "../utils/page-state.js";
+import { initThemeToggle } from "../utils/theme.js";
 import { getLocalTodayIso } from "../utils/date.js";
 import {
   bindModalDismissHandlers,
@@ -416,6 +417,10 @@ async function initDashboard() {
     bindDashboardEvents();
     bindCollapsibleActionGuards();
     initCollapsibleSections();
+    initThemeToggle({
+      button: /** @type {HTMLElement | null} */ (qs("[data-theme-toggle]")),
+      metaThemeColor: qs('meta[name="theme-color"]')
+    });
 
     const [vehicles, fuelPrices, componentRules] = await Promise.all([
       listVehicles(),

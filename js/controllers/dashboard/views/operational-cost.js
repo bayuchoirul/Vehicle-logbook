@@ -49,13 +49,13 @@ export function renderOperationalCostBreakdown(telemetry) {
             formatIDR(telemetry.totalMaintenanceCost)
           )})</span>
         </div>
-        <div class="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+        <div class="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
           <div class="bg-sky-500 transition-all" style="width: ${fuelPctRounded}%" title="Proporsi BBM: ${fuelPctRounded}%"></div>
           <div class="bg-amber-500 transition-all" style="width: ${maintPctRounded}%" title="Proporsi Servis: ${maintPctRounded}%"></div>
         </div>
       </div>
     `
-    : `<p class="text-xs text-slate-500">Belum ada pengeluaran BBM atau servis yang tercatat.</p>`;
+    : `<p class="text-xs text-slate-500 dark:text-slate-400">Belum ada pengeluaran BBM atau servis yang tercatat.</p>`;
 
   const metricCards = [
     {
@@ -73,7 +73,7 @@ export function renderOperationalCostBreakdown(telemetry) {
     {
       label: "Total Biaya Jalan",
       value: totalPerKmDisplay,
-      valueCls: "text-slate-900",
+      valueCls: "text-slate-900 dark:text-slate-100",
       sub: `Jarak ${formatNumber(telemetry.trackedDistance, 0)} km`
     }
   ];
@@ -81,12 +81,12 @@ export function renderOperationalCostBreakdown(telemetry) {
   const cardsHtml = metricCards
     .map(
       (card) => `
-      <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-        <p class="text-xs font-medium text-slate-500">${card.label}</p>
+      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3">
+        <p class="text-xs font-medium text-slate-500 dark:text-slate-400">${card.label}</p>
         <p class="mt-1 text-base font-bold ${card.valueCls} tabular-nums">${escapeHtml(
           card.value
         )}</p>
-        <p class="mt-0.5 text-[11px] text-slate-500 tabular-nums">${escapeHtml(card.sub)}</p>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">${escapeHtml(card.sub)}</p>
       </div>
     `
     )

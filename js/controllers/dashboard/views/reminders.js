@@ -164,12 +164,12 @@ export function renderMaintenanceForecast({
     tcoContainer.innerHTML = tiles
       .map(
         (tile) => `
-        <div class="min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-          <p class="text-[11px] font-medium text-slate-500">${escapeHtml(tile.label)}</p>
-          <p class="mt-0.5 text-sm font-bold text-slate-900 tabular-nums break-words">${escapeHtml(
+        <div class="min-w-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3">
+          <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">${escapeHtml(tile.label)}</p>
+          <p class="mt-0.5 text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums break-words">${escapeHtml(
             tile.value
           )}</p>
-          <p class="mt-0.5 text-[11px] text-slate-500 break-words">${escapeHtml(tile.hint)}</p>
+          <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 break-words">${escapeHtml(tile.hint)}</p>
         </div>
       `
       )
@@ -180,7 +180,7 @@ export function renderMaintenanceForecast({
   if (!list) return;
 
   if (!forecast.length) {
-    list.innerHTML = `<p class="text-sm text-slate-500">Belum ada komponen dengan sisa jarak yang bisa diprediksi.</p>`;
+    list.innerHTML = `<p class="text-sm text-slate-500 dark:text-slate-400">Belum ada komponen dengan sisa jarak yang bisa diprediksi.</p>`;
     return;
   }
 
@@ -198,12 +198,12 @@ export function renderMaintenanceForecast({
         row.status === "overdue" ? "overdue" : row.status === "due-soon" ? "due-soon" : "scheduled";
 
       return `
-        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 sm:flex-nowrap sm:gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 px-3 py-2.5 sm:flex-nowrap sm:gap-3">
           <div class="min-w-0 flex-1">
-            <p class="text-sm font-semibold text-slate-800 break-words">${escapeHtml(
+            <p class="text-sm font-semibold text-slate-800 dark:text-slate-100 break-words">${escapeHtml(
               row.categoryName
             )}</p>
-            <p class="text-[11px] text-slate-500 tabular-nums">Sisa ${formatNumber(
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">Sisa ${formatNumber(
               row.remainingKm ?? 0,
               0
             )} km • Perkiraan ${row.predictedDate ? formatDateID(row.predictedDate) : "—"}</p>
@@ -238,7 +238,7 @@ export function renderServiceReminders(vehicle, maintenanceLogs, serviceRows, is
   );
 
   if (!taxItems.length && !attentionRows.length && !oilHtml) {
-    container.innerHTML = `<p class="text-sm text-slate-500">Semua jadwal servis &amp; pajak berada dalam batas aman.</p>`;
+    container.innerHTML = `<p class="text-sm text-slate-500 dark:text-slate-400">Semua jadwal servis &amp; pajak berada dalam batas aman.</p>`;
     return;
   }
 
@@ -272,10 +272,10 @@ export function renderServiceReminders(vehicle, maintenanceLogs, serviceRows, is
           : "";
 
       return `
-        <div class="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <div class="flex flex-col gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
           <div class="min-w-0 flex-1">
-            <p class="text-sm font-semibold text-slate-800 break-words">${escapeHtml(item.label)}</p>
-            <p class="text-[11px] text-slate-500 tabular-nums">Jatuh tempo: ${escapeHtml(
+            <p class="text-sm font-semibold text-slate-800 dark:text-slate-100 break-words">${escapeHtml(item.label)}</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">Jatuh tempo: ${escapeHtml(
               formatDateID(item.dueDate)
             )}</p>
           </div>
@@ -296,12 +296,12 @@ export function renderServiceReminders(vehicle, maintenanceLogs, serviceRows, is
       if (row.nextDueDate) dueParts.push(formatDateID(row.nextDueDate));
 
       return `
-        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 sm:flex-nowrap sm:gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 px-3 py-2.5 sm:flex-nowrap sm:gap-3">
           <div class="min-w-0 flex-1">
-            <p class="text-sm font-semibold text-slate-800 break-words">${escapeHtml(
+            <p class="text-sm font-semibold text-slate-800 dark:text-slate-100 break-words">${escapeHtml(
               row.categoryName
             )}</p>
-            <p class="text-[11px] text-slate-500 tabular-nums">Target servis: ${escapeHtml(
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">Target servis: ${escapeHtml(
               dueParts.join(" • ") || "—"
             )}</p>
           </div>

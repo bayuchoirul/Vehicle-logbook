@@ -55,7 +55,7 @@ export function renderRecentActivity(fuelLogs, maintenanceLogs) {
   const rows = buildLogTimeline({ fuelLogs, maintenanceLogs }).slice(0, MAX_ACTIVITY_ROWS);
 
   if (!rows.length) {
-    container.innerHTML = `<p class="py-4 text-sm text-slate-500">Belum ada catatan BBM atau servis untuk kendaraan ini.</p>`;
+    container.innerHTML = `<p class="py-4 text-sm text-slate-500 dark:text-slate-400">Belum ada catatan BBM atau servis untuk kendaraan ini.</p>`;
     return;
   }
 
@@ -73,13 +73,13 @@ export function renderRecentActivity(fuelLogs, maintenanceLogs) {
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-2">
             <span class="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold ${item.badgeClass}">${item.kind}</span>
-            <p class="truncate text-sm font-semibold text-slate-800">${escapeHtml(item.title)}</p>
+            <p class="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(item.title)}</p>
           </div>
-          <p class="mt-0.5 text-xs text-slate-500 tabular-nums break-words">${escapeHtml(
+          <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums break-words">${escapeHtml(
             formatDateID(entry.date)
           )} • ${formatNumber(entry.odometer, 0)} km • ${escapeHtml(item.subtitle)}</p>
         </div>
-        <p class="shrink-0 text-sm font-semibold text-slate-900 tabular-nums">${escapeHtml(
+        <p class="shrink-0 text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">${escapeHtml(
           formatIDR(item.cost)
         )}</p>
       </div>

@@ -134,21 +134,25 @@ test("resolveReminderBadge maps each status to its palette and label", () => {
     severityRank: 0
   };
 
-  assert.equal(
-    resolveReminderBadge({ ...base, status: "overdue" }).badgeClass,
-    "bg-rose-100 text-rose-700"
+  assert.ok(
+    resolveReminderBadge({ ...base, status: "overdue" }).badgeClass.startsWith(
+      "bg-rose-100 text-rose-700"
+    )
   );
-  assert.equal(
-    resolveReminderBadge({ ...base, status: "due-soon" }).badgeClass,
-    "bg-amber-100 text-amber-800"
+  assert.ok(
+    resolveReminderBadge({ ...base, status: "due-soon" }).badgeClass.startsWith(
+      "bg-amber-100 text-amber-800"
+    )
   );
-  assert.equal(
-    resolveReminderBadge({ ...base, status: "scheduled" }).badgeClass,
-    "bg-emerald-100 text-emerald-700"
+  assert.ok(
+    resolveReminderBadge({ ...base, status: "scheduled" }).badgeClass.startsWith(
+      "bg-emerald-100 text-emerald-700"
+    )
   );
-  assert.equal(
-    resolveReminderBadge({ ...base, status: "no-history" }).badgeClass,
-    "bg-slate-200/80 text-slate-700"
+  assert.ok(
+    resolveReminderBadge({ ...base, status: "no-history" }).badgeClass.startsWith(
+      "bg-slate-200/80 text-slate-700"
+    )
   );
 
   const overdue = resolveReminderBadge({

@@ -21,14 +21,21 @@ const { STATUS_TONES, statTile, statusBadge, statusTone } = await import(
 );
 
 test("statusTone resolves known statuses and falls back to neutral", () => {
-  assert.equal(statusTone("overdue").badge, "bg-rose-100 text-rose-700");
-  assert.equal(statusTone("due-soon").badge, "bg-amber-100 text-amber-800");
-  assert.equal(statusTone("scheduled").badge, "bg-emerald-100 text-emerald-700");
-  assert.equal(statusTone("no-history").badge, "bg-slate-200/80 text-slate-700");
+  assert.ok(statusTone("overdue").badge.startsWith("bg-rose-100 text-rose-700"));
+  assert.ok(statusTone("due-soon").badge.startsWith("bg-amber-100 text-amber-800"));
+  assert.ok(statusTone("scheduled").badge.startsWith("bg-emerald-100 text-emerald-700"));
+  assert.ok(statusTone("no-history").badge.startsWith("bg-slate-200/80 text-slate-700"));
 
   assert.equal(statusTone("unknown-status").badge, STATUS_TONES.neutral.badge);
   assert.equal(statusTone(null).badge, STATUS_TONES.neutral.badge);
   assert.equal(statusTone(undefined).badge, STATUS_TONES.neutral.badge);
+});
+
+test("every tone carries a dark-mode variant", () => {
+  for (const [key, tone] of Object.entries(STATUS_TONES)) {
+    assert.match(tone.badge, /\bdark:/, `${key}.badge needs a dark variant`);
+    assert.match(tone.card, /\bdark:/, `${key}.card needs a dark variant`);
+  }
 });
 
 test("every tone exposes the full set of class slots", () => {

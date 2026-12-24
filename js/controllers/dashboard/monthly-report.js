@@ -130,23 +130,23 @@ export function renderMonthlyReport({ vehicle, fuelLogs, maintenanceLogs, select
           (f) => `
           <div class="flex items-center justify-between gap-2 py-2 text-xs">
             <div class="min-w-0 flex-1">
-              <p class="font-semibold text-slate-800 truncate">${escapeHtml(
+              <p class="font-semibold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(
                 f.fuel_brand || "BBM"
               )} • ${formatLiters(f.liters)}</p>
-              <p class="text-slate-500 tabular-nums">${escapeHtml(
+              <p class="text-slate-500 dark:text-slate-400 tabular-nums">${escapeHtml(
                 formatDateID(f.logged_at)
               )} • ${formatNumber(f.odometer_km, 0)} km${
                 f.station_name ? ` • ${escapeHtml(f.station_name)}` : ""
               }</p>
             </div>
-            <span class="shrink-0 font-bold text-slate-900 tabular-nums">${escapeHtml(
+            <span class="shrink-0 font-bold text-slate-900 dark:text-slate-100 tabular-nums">${escapeHtml(
               formatIDR(f.total_cost)
             )}</span>
           </div>
         `
         )
         .join("")
-    : `<p class="py-2 text-xs text-slate-500">Tidak ada pengisian BBM pada ${escapeHtml(
+    : `<p class="py-2 text-xs text-slate-500 dark:text-slate-400">Tidak ada pengisian BBM pada ${escapeHtml(
         report.monthLabel
       )}.</p>`;
 
@@ -156,80 +156,80 @@ export function renderMonthlyReport({ vehicle, fuelLogs, maintenanceLogs, select
           (m) => `
           <div class="flex items-center justify-between gap-2 py-2 text-xs">
             <div class="min-w-0 flex-1">
-              <p class="font-semibold text-slate-800 truncate">${escapeHtml(m.title)}</p>
-              <p class="text-slate-500 tabular-nums">${escapeHtml(
+              <p class="font-semibold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(m.title)}</p>
+              <p class="text-slate-500 dark:text-slate-400 tabular-nums">${escapeHtml(
                 formatDateID(m.logged_at)
               )} • ${formatNumber(m.odometer_km, 0)} km${
                 m.workshop_name ? ` • ${escapeHtml(m.workshop_name)}` : ""
               }</p>
             </div>
-            <span class="shrink-0 font-bold text-slate-900 tabular-nums">${escapeHtml(
+            <span class="shrink-0 font-bold text-slate-900 dark:text-slate-100 tabular-nums">${escapeHtml(
               formatIDR(m.total_cost)
             )}</span>
           </div>
         `
         )
         .join("")
-    : `<p class="py-2 text-xs text-slate-500">Tidak ada catatan servis pada ${escapeHtml(
+    : `<p class="py-2 text-xs text-slate-500 dark:text-slate-400">Tidak ada catatan servis pada ${escapeHtml(
         report.monthLabel
       )}.</p>`;
 
   bodyEl.innerHTML = `
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-        <p class="text-xs font-medium text-slate-500">Jarak Tempuh (${escapeHtml(report.monthLabel)})</p>
-        <p class="mt-1 text-base font-bold text-slate-900 tabular-nums">${formatNumber(
+      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3">
+        <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Jarak Tempuh (${escapeHtml(report.monthLabel)})</p>
+        <p class="mt-1 text-base font-bold text-slate-900 dark:text-slate-100 tabular-nums">${formatNumber(
           report.distanceKm,
           0
         )} km</p>
-        <p class="mt-0.5 text-[11px] text-slate-500 tabular-nums">${escapeHtml(odoText)}</p>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">${escapeHtml(odoText)}</p>
       </div>
-      <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-        <p class="text-xs font-medium text-slate-500">Penggunaan BBM (${report.fuel.fillCount}x)</p>
+      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3">
+        <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Penggunaan BBM (${report.fuel.fillCount}x)</p>
         <p class="mt-1 text-base font-bold text-sky-700 tabular-nums">${escapeHtml(
           formatIDR(report.fuel.totalCost)
         )}</p>
-        <p class="mt-0.5 text-[11px] text-slate-500 tabular-nums">${formatLiters(
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">${formatLiters(
           report.fuel.totalLiters
         )} • ${escapeHtml(fuelAvgKmplText)} • ${escapeHtml(fuelPerKmText)}</p>
       </div>
-      <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-        <p class="text-xs font-medium text-slate-500">Biaya Servis (${report.maintenance.serviceCount}x)</p>
+      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3">
+        <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Biaya Servis (${report.maintenance.serviceCount}x)</p>
         <p class="mt-1 text-base font-bold text-amber-700 tabular-nums">${escapeHtml(
           formatIDR(report.maintenance.totalCost)
         )}</p>
-        <p class="mt-0.5 text-[11px] text-slate-500 tabular-nums">${escapeHtml(maintPerKmText)}</p>
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">${escapeHtml(maintPerKmText)}</p>
       </div>
-      <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-        <p class="text-xs font-medium text-slate-500">Total Biaya Bulan Ini</p>
-        <p class="mt-1 text-base font-bold text-slate-900 tabular-nums">${escapeHtml(
+      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3">
+        <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Biaya Bulan Ini</p>
+        <p class="mt-1 text-base font-bold text-slate-900 dark:text-slate-100 tabular-nums">${escapeHtml(
           formatIDR(report.totalCost)
         )}</p>
-        <p class="mt-0.5 text-[11px] text-slate-500 tabular-nums">Biaya jalan: ${escapeHtml(
+        <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">Biaya jalan: ${escapeHtml(
           totalPerKmText
         )}</p>
       </div>
     </div>
 
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <div class="rounded-xl border border-slate-200 p-3.5">
+      <div class="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5">
         <div class="flex items-center justify-between border-b border-slate-100 pb-2">
           <h3 class="text-xs font-bold uppercase tracking-wide text-sky-700">Rincian Pengisian BBM</h3>
-          <span class="text-xs font-semibold text-slate-600 tabular-nums">${formatLiters(
+          <span class="text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">${formatLiters(
             report.fuel.totalLiters
           )}</span>
         </div>
-        <div class="divide-y divide-slate-100">${fuelListHtml}</div>
+        <div class="divide-y divide-slate-100 dark:divide-slate-800">${fuelListHtml}</div>
       </div>
 
-      <div class="rounded-xl border border-slate-200 p-3.5">
+      <div class="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5">
         <div class="flex items-center justify-between border-b border-slate-100 pb-2">
           <h3 class="text-xs font-bold uppercase tracking-wide text-amber-700">Rincian Servis &amp; Perawatan</h3>
-          <span class="text-xs font-semibold text-slate-600 tabular-nums">${
+          <span class="text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">${
             report.maintenance.serviceCount
           } item</span>
         </div>
-        <div class="divide-y divide-slate-100">${maintListHtml}</div>
+        <div class="divide-y divide-slate-100 dark:divide-slate-800">${maintListHtml}</div>
       </div>
     </div>
   `;

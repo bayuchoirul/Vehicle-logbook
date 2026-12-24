@@ -2,7 +2,11 @@
 @source "../index.html";
 @source "../logs.html";
 @source "../login.html";
+@source "../components.html";
 @source "../js/**/*.js";
+
+/* Class-based dark mode: the `dark` class on <html> wins over the OS setting. */
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   body {
@@ -17,5 +21,10 @@
 
   summary::-webkit-details-marker {
     display: none;
+  }
+
+  /* Keep native controls legible in dark mode. */
+  .dark {
+    color-scheme: dark;
   }
 }

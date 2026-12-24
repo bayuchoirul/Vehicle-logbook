@@ -13,7 +13,8 @@ Aplikasi web pencatat riwayat operasional kendaraan berbasis **Progressive Web A
 ## ✨ Fitur Utama
 
 * **Autentikasi Pengguna:** Sistem pendaftaran dan masuk (*login*) yang terintegrasi dengan Supabase Auth.
-* **Dashboard Ringkasan (`index.html`):** Pemantauan metrik utama kendaraan (total jarak tempuh, riwayat terkini, dan ringkasan operasional) serta formulir pencatatan cepat. Tata letak mobile-first: KPI dua kolom di ponsel, pengingat dan aktivitas terbaru di atas, serta bagian analitik berat dilipat dalam `<details>` yang tertutup di ponsel dan terbuka otomatis di layar lebar.
+* **Dashboard Ringkasan (`index.html`):** Tata letak mobile-first yang dirombak: hero gradien berisi efisiensi utama dan dua aksi cepat (Isi BBM / Catat Servis), strip empat metrik ringkas dua kolom di ponsel, pengingat dan aktivitas terbaru di atas, serta bagian analitik berat dilipat dalam `<details>` yang tertutup di ponsel dan terbuka otomatis di layar lebar. Navigasi utama pindah ke tab bar bawah pada ponsel.
+* **Mode Gelap:** Tema terang/gelap mengikuti preferensi sistem secara default, dapat diganti lewat tombol di header, disimpan di `localStorage`, dan diterapkan sebelum paint pertama sehingga tidak ada kedipan putih. Seluruh permukaan, badge status, dan kartu yang dibuat JavaScript memiliki varian `dark:`.
 * **Analisis Konsumsi BBM (`analytics/fuel_consumption.py`):** Mesin analitik Python yang menghitung konsumsi secara rinci dengan metode *full-to-full*: km/L berbobot jarak, L/100 km, biaya per km, tren regresi linear, rekap bulanan, efisiensi per merek BBM, distribusi & persentil, konsistensi, deteksi segmen menyimpang, perbandingan periode, tren harga per liter, profil per hari, skor efisiensi A–E, proyeksi jarak/biaya per tangki, dan temuan otomatis. Hasilnya tampil di dashboard.
 * **Riwayat Lengkap & Ekspor CSV (`logs.html`):** Log BBM dan log servis digabung dalam satu tampilan kronologis (dikelompokkan per bulan) dengan badge jenis, ringkasan biaya, pencarian gabungan, filter rentang tanggal, serta mode kalender. Tersedia fitur unduh laporan ke format `.csv`.
 * **Backup & Restore JSON (`logs.html`):** Seluruh kendaraan, log BBM, dan log servis dapat diunduh dalam satu file JSON lalu dipulihkan kapan saja. Pemulihan membuat ulang kendaraan lebih dulu dan memetakan ulang relasi log ke ID kendaraan baru, dengan validasi skema dan progres per tahap.
@@ -128,6 +129,7 @@ vehicle-logbook/
 │       ├── admin-guard.js         # Gerbang akses Admin bersama antar halaman
 │       ├── backup.js              # Bangun, validasi & ringkas payload backup JSON
 │       ├── collapsible.js         # Bagian dashboard lipat (<details>) per breakpoint
+│       ├── theme.js               # Mode terang/gelap: simpan, terapkan, toggle
 │       ├── date.js                # Helper kalender & format tanggal Indonesia
 │       ├── dom.js
 │       ├── forecast.js            # Km/hari, prediksi tanggal ganti & TCO
@@ -143,7 +145,11 @@ vehicle-logbook/
 │       ├── tax-reminders.js       # Pengingat pajak STNK & plat 5 tahunan
 │       └── ui-tokens.js           # Sumber tunggal palet status, badge & tile
 ├── scripts/
-│   └── build-config.js            # Generator js/config.js dari ENV
+│   ├── build-config.js            # Generator js/config.js dari ENV
+│   ├── preview-server.mjs         # Server statis lokal + /preview tanpa login
+│   ├── preview-dashboard.js       # Data contoh untuk pemeriksaan visual
+│   ├── capture.mjs                # Screenshot full-page via CDP pada lebar tertentu
+│   └── measure-overflow.mjs       # Deteksi elemen yang meluber dari viewport
 ├── src/
 │   └── input.css                  # Entry point Tailwind CSS v4
 ├── tests/
@@ -165,6 +171,7 @@ vehicle-logbook/
 │   ├── service-reminders.test.js    # Unit test pengingat servis dari riwayat log
 │   ├── shared-state.test.js         # Unit test guard admin & factory state bersama
 │   ├── station-finder.test.js       # Unit test pencarian SPBU
+│   ├── theme.test.js                # Unit test mode gelap: simpan, resolusi & terapkan
 │   └── ui-tokens.test.js            # Unit test palet status
 ├── index.html                     # Dashboard utama
 ├── logs.html                      # Riwayat gabungan BBM + servis (list/kalender) + edit/hapus log
