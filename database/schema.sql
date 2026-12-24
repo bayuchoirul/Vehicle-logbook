@@ -128,6 +128,36 @@ ALTER TABLE public.maintenance_logs ALTER COLUMN user_id SET DEFAULT auth.uid();
 CREATE INDEX IF NOT EXISTS idx_maintenance_logs_vehicle_date ON public.maintenance_logs(vehicle_id, logged_at DESC, odometer_km DESC);
 CREATE INDEX IF NOT EXISTS idx_maintenance_logs_user_id ON public.maintenance_logs(user_id);
 
+-- 1.3b Trips Table (point A to point B, for fuel-consumption trend analysis)
+CREATE TABLE IF NOT EXISTS public.trips (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL DEFAULT auth.uid() REFERENCES auth.users(id) ON DELETE CASCADE,
+  vehicle_id UUID NOT NULL REFERENCES public.vehicles(id) ON DELETE CASCADE,
+  started_at DATE NOT NULL DEFAULT CURRENT_DATE,
+  origin TEXT NOT NULL CHECK (char_length(trim(origin)) > 0),
+  destination TEXT NOT NULL CHECK (char_length(trim(destination)) > 0),
+  distance_km NUMERIC(10, 1) NOT NULL CHECK (distance_km > 0),
+  odometer_start NUMERIC(10, 1) NULL CHECK (odometer_start IS NULL OR odometer_start >= 0),
+  odometer_end NUMERIC(10, 1) NULL CHECK (odometer_end IS NULL OR odometer_end >= 0),
+  notes TEXT DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE;
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS vehicle_id UUID REFERENCES public.vehicles(id) ON DELETE CASCADE;
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS started_at DATE DEFAULT CURRENT_DATE;
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS origin TEXT;
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS destination TEXT;
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS distance_km NUMERIC(10, 1) DEFAULT 0;
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS odometer_start NUMERIC(10, 1);
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS odometer_end NUMERIC(10, 1);
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT '';
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT now();
+ALTER TABLE public.trips ALTER COLUMN user_id SET DEFAULT auth.uid();
+
+CREATE INDEX IF NOT EXISTS idx_trips_vehicle_date ON public.trips(vehicle_id, started_at DESC);
+CREATE INDEX IF NOT EXISTS idx_trips_user_id ON public.trips(user_id);
+
 -- 1.4 Vehicle Component Rules Table
 CREATE TABLE IF NOT EXISTS public.vehicle_component_rules (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -358,6 +388,22 @@ CREATE POLICY "fuel_logs_select_policy" ON public.fuel_logs
   FOR SELECT TO authenticated USING (true);
 
 CREATE POLICY "fuel_logs_admin_write_policy" ON public.fuel_logs
+  FOR ALL TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+-- Trips Policies (Read: authenticated, Write: admin only)
+DROP POLICY IF EXISTS "trips_select_own" ON public.trips;
+DROP POLICY IF EXISTS "trips_insert_own" ON public.trips;
+DROP POLICY IF EXISTS "trips_update_own" ON public.trips;
+DROP POLICY IF EXISTS "trips_delete_own" ON public.trips;
+DROP POLICY IF EXISTS "trips_select_policy" ON public.trips;
+DROP POLICY IF EXISTS "trips_admin_write_policy" ON public.trips;
+
+CREATE POLICY "trips_select_policy" ON public.trips
+  FOR SELECT TO authenticated USING (true);
+
+CREATE POLICY "trips_admin_write_policy" ON public.trips
   FOR ALL TO authenticated
   USING (public.is_admin())
   WITH CHECK (public.is_admin());

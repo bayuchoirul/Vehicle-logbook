@@ -3,6 +3,7 @@ import {
   listFuelLogs,
   listFuelPrices,
   listMaintenanceLogs,
+  listTrips,
   listVehicleComponentRules,
   listVehicles,
   updateVehicle
@@ -53,6 +54,8 @@ const state = {
   ...createVehiclePageState(),
   /** @type {import("../types.js").FuelPriceOption[]} */
   fuelPrices: [],
+  /** @type {import("../types.js").Trip[]} */
+  trips: [],
   selectedReportMonth: ""
 };
 
@@ -132,7 +135,8 @@ function renderDashboard() {
     fuelLogs: state.fuelLogs,
     maintenanceLogs: state.maintenanceLogs,
     isAdmin: state.isAdmin,
-    componentRules: state.componentRules
+    componentRules: state.componentRules,
+    trips: state.trips
   });
 
   notifyDashboardReminders({
@@ -185,6 +189,7 @@ async function loadActiveVehicleData({ loggedAt } = {}) {
   if (!state.activeVehicleId) {
     state.fuelLogs = [];
     state.maintenanceLogs = [];
+    state.trips = [];
     state.selectedReportMonth = resolveDefaultReportMonth();
     nearbyStations?.reset();
     renderDashboard();
@@ -198,13 +203,15 @@ async function loadActiveVehicleData({ loggedAt } = {}) {
   }
 
   saveActiveVehicleId(state.activeVehicleId);
-  const [fuelLogs, maintenanceLogs] = await Promise.all([
+  const [fuelLogs, maintenanceLogs, trips] = await Promise.all([
     listFuelLogs(state.activeVehicleId),
-    listMaintenanceLogs(state.activeVehicleId)
+    listMaintenanceLogs(state.activeVehicleId),
+    listTrips(state.activeVehicleId).catch(() => [])
   ]);
 
   state.fuelLogs = fuelLogs;
   state.maintenanceLogs = maintenanceLogs;
+  state.trips = trips;
   state.selectedReportMonth =
     loggedAt && /^\d{4}-\d{2}/.test(loggedAt)
       ? loggedAt.slice(0, 7)
@@ -225,26 +232,27 @@ function bindDashboardEvents() {
   bindModalDismissHandlers();
   offlineSync.bind();
 
-  const { openFuelModal, openMaintModalWithRule, openPayTaxModal } = registerDashboardModals({
-    state,
-    getActiveVehicle,
-    ensureAdminOrToast,
-    onVehicleCreated: async (created) => {
-      state.vehicles.push(created);
-      state.activeVehicleId = created.id;
-      renderVehicleSelector();
-      await loadActiveVehicleData();
-    },
-    onVehicleUpdated: () => {
-      renderVehicleSelector();
-      renderDashboard();
-    },
-    onDataChanged: async (meta) => {
-      await loadActiveVehicleData({ loggedAt: meta?.loggedAt });
-    }
-  });
+  const { openFuelModal, openMaintModalWithRule, openPayTaxModal, openTripModal } =
+    registerDashboardModals({
+      state,
+      getActiveVehicle,
+      ensureAdminOrToast,
+      onVehicleCreated: async (created) => {
+        state.vehicles.push(created);
+        state.activeVehicleId = created.id;
+        renderVehicleSelector();
+        await loadActiveVehicleData();
+      },
+      onVehicleUpdated: () => {
+        renderVehicleSelector();
+        renderDashboard();
+      },
+      onDataChanged: async (meta) => {
+        await loadActiveVehicleData({ loggedAt: meta?.loggedAt });
+      }
+    });
 
-  dashboardDialogs = { openFuelModal, openMaintModalWithRule, openPayTaxModal };
+  dashboardDialogs = { openFuelModal, openMaintModalWithRule, openPayTaxModal, openTripModal };
 
   qs("#btn-refresh-fuel-consumption")?.addEventListener("click", () => {
     void renderFuelConsumptionSection({

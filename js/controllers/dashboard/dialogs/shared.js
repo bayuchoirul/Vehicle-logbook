@@ -43,7 +43,7 @@ export function resolveDefaultFuelOption(fuelPrices, preferredName) {
  * Saves a log to Supabase, or queues it locally when the device is offline.
  *
  * @param {{
- *   kind: "fuel" | "maintenance",
+ *   kind: "fuel" | "maintenance" | "trip",
  *   payload: Record<string, any>,
  *   create: (payload: any) => Promise<any>,
  *   loggedAt: string

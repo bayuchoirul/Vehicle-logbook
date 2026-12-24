@@ -3,7 +3,7 @@ const STORAGE_KEY = "vehicle_logbook_offline_queue_v1";
 /**
  * @typedef {Object} QueuedLog
  * @property {string} id
- * @property {"fuel" | "maintenance"} kind
+ * @property {"fuel" | "maintenance" | "trip"} kind
  * @property {Record<string, any>} payload
  * @property {string} loggedAt
  * @property {string} queuedAt
@@ -75,7 +75,7 @@ function createId() {
 /**
  * Stores a log locally so it can be synced once the connection returns.
  *
- * @param {{ kind: "fuel" | "maintenance", payload: Record<string, any>, loggedAt?: string }} entry
+ * @param {{ kind: "fuel" | "maintenance" | "trip", payload: Record<string, any>, loggedAt?: string }} entry
  * @returns {QueuedLog}
  */
 export function enqueueLog({ kind, payload, loggedAt }) {
@@ -155,7 +155,8 @@ let flushInFlight = null;
  *
  * @param {{
  *   createFuelLog: (payload: any) => Promise<any>,
- *   createMaintenanceLog: (payload: any) => Promise<any>
+ *   createMaintenanceLog: (payload: any) => Promise<any>,
+ *   createTrip?: (payload: any) => Promise<any>
  * }} handlers
  * @returns {Promise<{ synced: number, failed: number, remaining: number }>}
  */
@@ -172,11 +173,12 @@ export function flushQueue(handlers) {
 /**
  * @param {{
  *   createFuelLog: (payload: any) => Promise<any>,
- *   createMaintenanceLog: (payload: any) => Promise<any>
+ *   createMaintenanceLog: (payload: any) => Promise<any>,
+ *   createTrip?: (payload: any) => Promise<any>
  * }} handlers
  * @returns {Promise<{ synced: number, failed: number, remaining: number }>}
  */
-async function runFlush({ createFuelLog, createMaintenanceLog }) {
+async function runFlush({ createFuelLog, createMaintenanceLog, createTrip }) {
   const queue = listQueue();
   if (!queue.length) return { synced: 0, failed: 0, remaining: 0 };
 
@@ -189,6 +191,9 @@ async function runFlush({ createFuelLog, createMaintenanceLog }) {
     try {
       if (item.kind === "fuel") {
         await createFuelLog(item.payload);
+      } else if (item.kind === "trip") {
+        if (!createTrip) throw new Error("Sinkronisasi perjalanan belum tersedia.");
+        await createTrip(item.payload);
       } else {
         await createMaintenanceLog(item.payload);
       }

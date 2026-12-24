@@ -16,6 +16,7 @@ Aplikasi web pencatat riwayat operasional kendaraan berbasis **Progressive Web A
 * **Dashboard Ringkasan (`index.html`):** Tata letak mobile-first yang dirombak: hero gradien berisi efisiensi utama dan dua aksi cepat (Isi BBM / Catat Servis), strip empat metrik ringkas dua kolom di ponsel, pengingat dan aktivitas terbaru di atas, serta bagian analitik berat dilipat dalam `<details>` yang tertutup di ponsel dan terbuka otomatis di layar lebar. Navigasi utama pindah ke tab bar bawah pada ponsel.
 * **Mode Gelap:** Tema terang/gelap mengikuti preferensi sistem secara default, dapat diganti lewat tombol di header, disimpan di `localStorage`, dan diterapkan sebelum paint pertama sehingga tidak ada kedipan putih. Seluruh permukaan, badge status, dan kartu yang dibuat JavaScript memiliki varian `dark:`.
 * **Isi BBM Offline (`js/services/offline-queue.js`):** Catatan BBM (dan servis) yang diisi tanpa koneksi disimpan di `localStorage`, bukan gagal. Saat koneksi kembali, antrean disinkronkan otomatis ke Supabase lewat event `online`, tombol *Sinkronkan*, atau saat halaman dimuat. Panel *Catatan Menunggu Sinkronisasi* menampilkan tiap entri beserta percobaan gagal dan tombol hapus. `flushQueue` dijaga satu proses berjalan agar data tidak terkirim ganda.
+* **Catat Perjalanan A → B (`js/services/vehicle/trips.js`):** Tombol *Tambah Perjalanan* di hero dashboard membuka modal untuk mencatat rute dari titik A ke titik B: asal, tujuan, jarak (km), tanggal, odometer awal/akhir (opsional), dan catatan. Setiap perjalanan disimpan di tabel `trips` Supabase, ikut antrean offline saat tanpa koneksi, lalu diringkas menjadi jumlah perjalanan, total & rata-rata jarak, rute tersering, tren biaya BBM per km per bulan, dan estimasi liter/biaya tiap perjalanan memakai efisiensi kendaraan yang terukur. Tren biaya per km memakai belanja BBM nyata per bulan dibagi jarak tempuh bulan itu, sehingga arah tren (membaik/memburuk) benar-benar bergerak.
 * **Analisis Konsumsi BBM (`analytics/fuel_consumption.py`):** Mesin analitik Python yang menghitung konsumsi secara rinci dengan metode *full-to-full*: km/L berbobot jarak, L/100 km, biaya per km, tren regresi linear, rekap bulanan, efisiensi per merek BBM, distribusi & persentil, konsistensi, deteksi segmen menyimpang, perbandingan periode, tren harga per liter, profil per hari, skor efisiensi A–E, proyeksi jarak/biaya per tangki, dan temuan otomatis. Hasilnya tampil di dashboard.
 * **Riwayat Lengkap & Ekspor CSV (`logs.html`):** Log BBM dan log servis digabung dalam satu tampilan kronologis (dikelompokkan per bulan) dengan badge jenis, ringkasan biaya, pencarian gabungan, filter rentang tanggal, serta mode kalender. Tersedia fitur unduh laporan ke format `.csv`.
 * **Backup & Restore JSON (`logs.html`):** Seluruh kendaraan, log BBM, dan log servis dapat diunduh dalam satu file JSON lalu dipulihkan kapan saja. Pemulihan membuat ulang kendaraan lebih dulu dan memetakan ulang relasi log ke ID kendaraan baru, dengan validasi skema dan progres per tahap.
@@ -69,12 +70,14 @@ vehicle-logbook/
 │   │   │   │   ├── vehicle-dialogs.js     # Tambah/edit kendaraan
 │   │   │   │   ├── fuel-dialog.js         # Catat pengisian BBM
 │   │   │   │   ├── maint-dialog.js        # Catat servis
+│   │   │   │   ├── trip-dialog.js         # Catat perjalanan A → B
 │   │   │   │   └── tax-dialog.js          # Pembayaran pajak STNK / plat 5 tahunan
 │   │   │   ├── views/             # Satu modul per bagian dashboard
 │   │   │   │   ├── form-options.js        # Opsi BBM/kategori & hint interval
 │   │   │   │   ├── reminders.js           # Pengingat servis/oli/pajak + prediksi & TCO
 │   │   │   │   ├── charts.js              # Grafik belanja, tren km/L, merek BBM
 │   │   │   │   ├── operational-cost.js    # Breakdown Rp/km
+│   │   │   │   ├── trips.js               # Ringkasan, tren biaya/km & daftar perjalanan
 │   │   │   │   └── activity.js            # Aktivitas terakhir
 │   │   │   ├── fuel-consumption/  # Kartu analisis BBM dari endpoint Python
 │   │   │   │   ├── cache.js               # Cache analisis per kendaraan
@@ -108,6 +111,7 @@ vehicle-logbook/
 │   │   │   ├── vehicles.js        # CRUD kendaraan
 │   │   │   ├── fuel-logs.js       # CRUD catatan BBM
 │   │   │   ├── maintenance-logs.js # CRUD catatan servis
+│   │   │   ├── trips.js           # CRUD perjalanan A → B
 │   │   │   ├── active-logs.js     # Muat log BBM + servis sekali jalan (allSettled)
 │   │   │   ├── backup.js          # Ekspor & pulihkan seluruh data akun (JSON)
 │   │   │   └── catalog.js         # Harga BBM & katalog aturan komponen
@@ -144,6 +148,7 @@ vehicle-logbook/
 │       ├── service-reminders.js   # Pengingat servis per komponen dari riwayat log
 │       ├── station-finder.js      # Parsing Overpass, jarak & tautan Google Maps
 │       ├── tax-reminders.js       # Pengingat pajak STNK & plat 5 tahunan
+│       ├── trip-analytics.js      # Ringkasan, tren biaya/km & estimasi BBM perjalanan
 │       └── ui-tokens.js           # Sumber tunggal palet status, badge & tile
 ├── scripts/
 │   ├── build-config.js            # Generator js/config.js dari ENV
@@ -222,7 +227,7 @@ npm install
 ### 3. Konfigurasi Database Supabase
 1. Buka dashboard proyek Anda di **Supabase**.
 2. Masuk ke menu **SQL Editor**.
-3. Salin seluruh isi file `database/schema.sql`, tempel ke editor, lalu jalankan (*Run*) untuk membuat tabel, *trigger* odometer, dan kebijakan *Row Level Security (RLS)*.
+3. Salin seluruh isi file `database/schema.sql`, tempel ke editor, lalu jalankan (*Run*) untuk membuat tabel, *trigger* odometer, dan kebijakan *Row Level Security (RLS)*. Jalankan ulang skrip ini setiap kali ada tabel baru — skrip bersifat idempoten (`IF NOT EXISTS`), jadi aman diulang. Versi terbaru menambahkan tabel `trips` beserta indeks dan kebijakan RLS-nya.
 
 ### 4. Konfigurasi Environment Variables
 Buat file `.env` di direktori utama (*root*) proyek dan isi kredensial proyek Supabase Anda:
@@ -436,6 +441,22 @@ Kartu **Prediksi Ganti Komponen & TCO** memakai riwayat odometer untuk menjawab 
 | `js/services/notification-service.js` | Notifikasi browser dan dedupe harian |
 | `js/services/ocr-service.js` | Pemuat Tesseract.js dan pemanggilan OCR |
 | `js/utils/receipt-parser.js` | Ekstraksi field dari teks struk |
+
+---
+
+## 🧭 Perjalanan A → B
+
+Tombol **Tambah Perjalanan** (hero dashboard dan header bagian *Perjalanan*) mencatat rute dari titik A ke titik B. Isian: asal, tujuan, jarak (km), tanggal, odometer awal/akhir (opsional), dan catatan. Data masuk ke tabel `trips`; saat offline, entri masuk antrean `localStorage` dengan jenis `trip` dan disinkronkan otomatis seperti catatan BBM.
+
+Bagian *Perjalanan* di dashboard menampilkan jumlah perjalanan, total & rata-rata jarak, rute tersering, tren biaya BBM per km per bulan, dan lima perjalanan terakhir dengan estimasi liter serta biaya.
+
+| Berkas | Fungsi |
+| --- | --- |
+| `js/services/vehicle/trips.js` | CRUD tabel `trips` (list, create, update, delete) |
+| `js/utils/trip-analytics.js` | `summarizeTrips`, `buildTripTrend`, `compareTripMonths`, `estimateTripFuel` |
+| `js/controllers/dashboard/dialogs/trip-dialog.js` | Modal tambah perjalanan + `saveOrQueue` |
+| `js/controllers/dashboard/views/trips.js` | Tile ringkasan, tren bulanan, daftar perjalanan |
+| `tests/trip-analytics.test.js` | Uji matematika tren, estimasi BBM, dan arah tren |
 
 ---
 

@@ -18,6 +18,7 @@ import {
 } from "./views/charts.js";
 import { renderOperationalCostBreakdown } from "./views/operational-cost.js";
 import { legacyServiceRows, renderMaintenanceForecast, renderServiceReminders } from "./views/reminders.js";
+import { renderTrips } from "./views/trips.js";
 
 /**
  * Dashboard composition root. Section renderers live in `./views/` and are
@@ -39,6 +40,7 @@ export {
   renderMonthlyChart
 } from "./views/charts.js";
 export { renderRecentActivity } from "./views/activity.js";
+export { renderTrips } from "./views/trips.js";
 
 const IDLE_DAYS_NOTICE_THRESHOLD = 14;
 
@@ -98,7 +100,8 @@ function renderVehicleSummaryHeader(vehicle, telemetry) {
  *   fuelLogs: import("../../types.js").FuelLog[],
  *   maintenanceLogs: import("../../types.js").MaintenanceLog[],
  *   isAdmin: boolean,
- *   componentRules?: import("../../types.js").VehicleComponentRule[]
+ *   componentRules?: import("../../types.js").VehicleComponentRule[],
+ *   trips?: import("../../types.js").Trip[]
  * }} params
  * @returns {{ telemetry: import("../../types.js").VehicleTelemetrySummary }}
  */
@@ -107,7 +110,8 @@ export function renderDashboardView({
   fuelLogs,
   maintenanceLogs,
   isAdmin,
-  componentRules = []
+  componentRules = [],
+  trips = []
 }) {
   const telemetry = summarizeVehicleTelemetry(
     vehicle,
@@ -203,6 +207,7 @@ export function renderDashboardView({
   renderOperationalCostBreakdown(telemetry);
   renderFuelBrandBreakdown(fuelLogs);
   renderRecentActivity(fuelLogs, maintenanceLogs);
+  renderTrips({ trips, fuelLogs, telemetry });
 
   return { telemetry };
 }

@@ -5,6 +5,7 @@ import { writeFile } from "node:fs/promises";
 const url = process.argv[2];
 const width = Number(process.argv[3] || 390);
 const out = process.argv[4] || "shot.png";
+const script = process.argv[5] || "";
 const port = Number(process.env.CDP_PORT || 9333);
 
 const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
@@ -45,6 +46,11 @@ await send("Emulation.setDeviceMetricsOverride", {
 await send("Page.enable");
 await send("Page.navigate", { url });
 await new Promise((resolve) => setTimeout(resolve, 2500));
+
+if (script) {
+  await send("Runtime.evaluate", { expression: script, awaitPromise: true });
+  await new Promise((resolve) => setTimeout(resolve, 400));
+}
 
 const metrics = await send("Page.getLayoutMetrics");
 const height = Math.ceil(metrics.cssContentSize.height);

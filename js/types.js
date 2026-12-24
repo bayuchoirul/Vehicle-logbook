@@ -46,6 +46,19 @@
  */
 
 /**
+ * @typedef {Object} Trip
+ * @property {string} id
+ * @property {string} vehicle_id
+ * @property {string} started_at
+ * @property {string} origin
+ * @property {string} destination
+ * @property {number} distance_km
+ * @property {number | null} [odometer_start]
+ * @property {number | null} [odometer_end]
+ * @property {string | null} [notes]
+ */
+
+/**
  * @typedef {Object} FuelPriceOption
  * @property {string} [id]
  * @property {string} brand

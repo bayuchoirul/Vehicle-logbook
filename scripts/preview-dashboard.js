@@ -68,6 +68,66 @@ html(
 );
 
 html(
+  "#trip-summary",
+  [
+    ["Perjalanan", "12x", ""],
+    ["Total Jarak", "318 km", ""],
+    ["Rata-rata", "26,5 km", "Terjauh 62 km"],
+    ["Biaya/km", "Rp 1.412", "Feb: turun 8%"]
+  ]
+    .map(
+      ([label, value, hint]) => `
+      <div class="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+        <p class="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">${label}</p>
+        <p class="mt-1 text-lg font-bold text-slate-900 tabular-nums dark:text-slate-100">${value}</p>
+        ${hint ? `<p class="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">${hint}</p>` : ""}
+      </div>`
+    )
+    .join("")
+);
+
+html(
+  "#trip-trend",
+  [
+    ["Feb 2026", 100, "120 km", "Rp 1.412/km"],
+    ["Jan 2026", 78, "94 km", "Rp 1.535/km"],
+    ["Des 2025", 52, "62 km", "Rp 1.498/km"]
+  ]
+    .map(
+      ([month, pct, km, cost]) => `
+      <div class="flex items-center gap-2">
+        <span class="w-16 shrink-0 text-[10px] font-semibold text-slate-500 dark:text-slate-400">${month}</span>
+        <div class="h-2 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+          <div class="h-full rounded-full bg-indigo-500" style="width: ${pct}%"></div>
+        </div>
+        <span class="w-14 shrink-0 text-right text-[10px] font-semibold text-slate-700 tabular-nums dark:text-slate-300">${km}</span>
+        <span class="w-20 shrink-0 text-right text-[10px] font-semibold text-slate-500 tabular-nums dark:text-slate-400">${cost}</span>
+      </div>`
+    )
+    .join("")
+);
+
+html(
+  "#trip-list",
+  [
+    ["Rumah → Kantor", "18 Feb 2026 • 18,5 km • 0,51 L", "Rp 6.885"],
+    ["Rumah → Bandung", "14 Feb 2026 • 62,0 km • 1,70 L", "Rp 22.950"],
+    ["Kantor → AHASS", "09 Feb 2026 • 7,2 km • 0,20 L", "Rp 2.700"]
+  ]
+    .map(
+      ([route, meta, cost]) => `
+      <div class="flex items-start justify-between gap-2 py-2.5">
+        <div class="min-w-0">
+          <p class="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">${route}</p>
+          <p class="mt-0.5 text-[10px] text-slate-500 tabular-nums dark:text-slate-400">${meta}</p>
+        </div>
+        <p class="shrink-0 text-xs font-semibold text-slate-900 tabular-nums dark:text-slate-100">${cost}</p>
+      </div>`
+    )
+    .join("")
+);
+
+html(
   "#fuel-consumption-body",
   `<div class="grid grid-cols-1 gap-3 lg:grid-cols-3">
      <div class="rounded-xl bg-gradient-to-br from-sky-600 to-indigo-700 p-4 text-white dark:from-slate-800 dark:to-slate-900 dark:ring-1 dark:ring-white/10">

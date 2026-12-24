@@ -89,6 +89,58 @@ test("flushQueue syncs every item and empties the queue", async () => {
   }
 });
 
+test("flushQueue syncs queued trips through createTrip", async () => {
+  installStorage();
+
+  try {
+    clearQueue();
+    enqueueLog({
+      kind: "trip",
+      payload: { origin: "Rumah", destination: "Kantor", distance_km: 18.5 },
+      loggedAt: "2026-12-07"
+    });
+
+    const tripCalls = [];
+    const result = await flushQueue({
+      createFuelLog: async () => {},
+      createMaintenanceLog: async () => {},
+      createTrip: async (payload) => tripCalls.push(payload)
+    });
+
+    assert.deepEqual(result, { synced: 1, failed: 0, remaining: 0 });
+    assert.equal(tripCalls.length, 1);
+    assert.equal(tripCalls[0].origin, "Rumah");
+    assert.equal(tripCalls[0].distance_km, 18.5);
+    assert.equal(queueSize(), 0);
+  } finally {
+    cleanup();
+  }
+});
+
+test("flushQueue keeps a trip queued when createTrip is not wired", async () => {
+  installStorage();
+
+  try {
+    clearQueue();
+    enqueueLog({
+      kind: "trip",
+      payload: { origin: "Rumah", destination: "Kantor", distance_km: 18.5 },
+      loggedAt: "2026-12-07"
+    });
+
+    const result = await flushQueue({
+      createFuelLog: async () => {},
+      createMaintenanceLog: async () => {}
+    });
+
+    assert.equal(result.synced, 0);
+    assert.equal(result.failed, 1);
+    assert.equal(result.remaining, 1);
+  } finally {
+    cleanup();
+  }
+});
+
 test("flushQueue keeps failed items with attempt count and error", async () => {
   installStorage();
 
