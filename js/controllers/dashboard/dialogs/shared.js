@@ -1,4 +1,5 @@
 import { enqueueLog, isNetworkError, isOffline } from "../../../services/offline-queue.js";
+import { isSchemaCacheError } from "../../../services/vehicle/shared.js";
 import { qs } from "../../../utils/dom.js";
 import {
   calculateLitersFromCost,
@@ -40,7 +41,12 @@ export function resolveDefaultFuelOption(fuelPrices, preferredName) {
 }
 
 /**
- * Saves a log to Supabase, or queues it locally when the device is offline.
+ * Saves a log to Supabase, or queues it locally when the device is offline or
+ * when PostgREST cannot see the table yet (PGRST205 stale schema cache).
+ *
+ * Queueing on a schema-cache error keeps the feature usable: the entry is kept
+ * on the device and flushed by the offline sync once the cache is reloaded,
+ * instead of failing the dialog with an error the user cannot act on.
  *
  * @param {{
  *   kind: "fuel" | "maintenance" | "trip",
@@ -48,12 +54,12 @@ export function resolveDefaultFuelOption(fuelPrices, preferredName) {
  *   create: (payload: any) => Promise<any>,
  *   loggedAt: string
  * }} params
- * @returns {Promise<{ queued: boolean }>}
+ * @returns {Promise<{ queued: boolean, reason?: "offline" | "schema-cache" }>}
  */
 export async function saveOrQueue({ kind, payload, create, loggedAt }) {
   if (isOffline()) {
     enqueueLog({ kind, payload, loggedAt });
-    return { queued: true };
+    return { queued: true, reason: "offline" };
   }
 
   try {
@@ -62,8 +68,14 @@ export async function saveOrQueue({ kind, payload, create, loggedAt }) {
   } catch (err) {
     if (isNetworkError(err)) {
       enqueueLog({ kind, payload, loggedAt });
-      return { queued: true };
+      return { queued: true, reason: "offline" };
     }
+
+    if (isSchemaCacheError(/** @type {any} */ (err)?.cause ?? err)) {
+      enqueueLog({ kind, payload, loggedAt });
+      return { queued: true, reason: "schema-cache" };
+    }
+
     throw err;
   }
 }

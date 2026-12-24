@@ -10,6 +10,7 @@ import {
   queueSize,
   subscribeQueue
 } from "../js/services/offline-queue.js";
+import { saveOrQueue } from "../js/controllers/dashboard/dialogs/shared.js";
 
 function installStorage() {
   const store = new Map();
@@ -243,4 +244,89 @@ test("isNetworkError separates connectivity failures from validation errors", ()
   globalThis.navigator = /** @type {any} */ ({ onLine: false });
   assert.equal(isNetworkError(new Error("apa saja")), true);
   cleanup();
+});
+
+/**
+ * @param {string} code
+ * @param {string} message
+ */
+function serviceError(code, message) {
+  const err = new Error(message);
+  /** @type {any} */ (err).code = code;
+  /** @type {any} */ (err).cause = { code, message };
+  return err;
+}
+
+test("saveOrQueue queues a trip when PostgREST reports a stale schema cache", async () => {
+  installStorage();
+
+  try {
+    clearQueue();
+    globalThis.navigator = /** @type {any} */ ({ onLine: true });
+
+    const result = await saveOrQueue({
+      kind: "trip",
+      payload: { origin: "SPBU Krukut", destination: "Rumah Andara" },
+      loggedAt: "2026-12-24",
+      create: async () => {
+        throw serviceError(
+          "PGRST205",
+          "Could not find the table 'public.trips' in the schema cache"
+        );
+      }
+    });
+
+    assert.deepEqual(result, { queued: true, reason: "schema-cache" });
+    assert.equal(queueSize(), 1);
+    assert.equal(listQueue()[0].kind, "trip");
+  } finally {
+    cleanup();
+  }
+});
+
+test("saveOrQueue still throws on a permission error", async () => {
+  installStorage();
+
+  try {
+    clearQueue();
+    globalThis.navigator = /** @type {any} */ ({ onLine: true });
+
+    await assert.rejects(
+      () =>
+        saveOrQueue({
+          kind: "trip",
+          payload: {},
+          loggedAt: "2026-12-24",
+          create: async () => {
+            throw serviceError("42501", "new row violates row-level security policy");
+          }
+        }),
+      /row-level security/
+    );
+
+    assert.equal(queueSize(), 0);
+  } finally {
+    cleanup();
+  }
+});
+
+test("saveOrQueue reports a plain success without queueing", async () => {
+  installStorage();
+
+  try {
+    clearQueue();
+    globalThis.navigator = /** @type {any} */ ({ onLine: true });
+
+    const result = await saveOrQueue({
+      kind: "trip",
+      payload: {},
+      loggedAt: "2026-12-24",
+      create: async () => ({ id: "t1" })
+    });
+
+    assert.deepEqual(result, { queued: false });
+    assert.equal(queueSize(), 0);
+  } finally {
+    cleanup();
+  }
 });

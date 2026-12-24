@@ -155,7 +155,9 @@ export function registerTripDialog(
 
         if (result.queued) {
           showToast(
-            "Offline: perjalanan disimpan di perangkat dan akan disinkronkan otomatis.",
+            result.reason === "schema-cache"
+              ? "Perjalanan disimpan di perangkat. Tabel belum terdaftar di cache PostgREST; jalankan NOTIFY pgrst, 'reload schema'; lalu sinkronkan."
+              : "Offline: perjalanan disimpan di perangkat dan akan disinkronkan otomatis.",
             "info"
           );
           return;
