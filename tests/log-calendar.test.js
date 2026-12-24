@@ -104,6 +104,21 @@ test("collectCalendarEntries classifies fuel, service and payment logs", () => {
   assert.equal(entries[0].log.id, "f1");
 });
 
+test("collectCalendarEntries fills shared defaults for every kind", () => {
+  const entries = collectCalendarEntries({ fuelLogs, maintenanceLogs, todayIso: TODAY });
+  const fuel = entries.find((entry) => entry.id === "fuel-f1");
+  const service = entries.find((entry) => entry.id === "maint-m1");
+
+  for (const entry of [fuel, service]) {
+    assert.equal(entry.reminder, false);
+    assert.equal(entry.tone, "amber");
+    assert.equal(entry.action, "");
+    assert.equal(entry.actionRuleId, "");
+    assert.equal(entry.whatsappUrl, "");
+  }
+  assert.equal(fuel.label, "3,10 L");
+});
+
 test("collectCalendarEntries respects category, search and reminder toggle", () => {
   const fuelOnly = collectCalendarEntries({
     fuelLogs,

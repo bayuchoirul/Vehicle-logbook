@@ -68,6 +68,21 @@ def _safe_stdev(values: Sequence[float]) -> float | None:
     return statistics.pstdev(values) if len(values) > 1 else None
 
 
+def _segment_values(segments: Sequence[Mapping[str, Any]]) -> list[float]:
+    """km/L of every usable segment, in chronological order."""
+    return [float(seg["km_per_liter"]) for seg in segments if seg.get("km_per_liter")]
+
+
+def _insight(level: str, title: str, detail: str) -> dict[str, str]:
+    """One insight row; keeps the three-key shape in a single place."""
+    return {"level": level, "title": title, "detail": detail}
+
+
+def _rupiah(value: float) -> str:
+    """Thousands-separated rupiah without decimals, using Indonesian dots."""
+    return f"{value:,.0f}".replace(",", ".")
+
+
 def _month_key(iso_date: str) -> str:
     return iso_date[:7]
 
@@ -198,7 +213,7 @@ def _summarize_fills(fuel_logs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 
 
 def _summarize_efficiency(segments: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    values = [float(seg["km_per_liter"]) for seg in segments if seg.get("km_per_liter")]
+    values = _segment_values(segments)
     if not values:
         return {
             "sample_segments": 0,
@@ -237,7 +252,7 @@ def _summarize_efficiency(segments: Sequence[Mapping[str, Any]]) -> dict[str, An
 
 
 def _summarize_trend(segments: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    values = [float(seg["km_per_liter"]) for seg in segments if seg.get("km_per_liter")]
+    values = _segment_values(segments)
     if len(values) < MIN_SEGMENTS_FOR_TREND:
         return {
             "direction": "insufficient-data",
@@ -400,7 +415,7 @@ def _distribution_label(low: float | None, high: float | None) -> str:
 
 def _summarize_distribution(segments: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Histogram plus percentile band of per-segment km/L."""
-    values = [float(seg["km_per_liter"]) for seg in segments if seg.get("km_per_liter")]
+    values = _segment_values(segments)
     if not values:
         return {"buckets": [], "percentiles": {}, "sample_segments": 0}
 
@@ -439,7 +454,7 @@ def _summarize_distribution(segments: Sequence[Mapping[str, Any]]) -> dict[str, 
 
 def _summarize_consistency(segments: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Coefficient of variation tells how predictable consumption is."""
-    values = [float(seg["km_per_liter"]) for seg in segments if seg.get("km_per_liter")]
+    values = _segment_values(segments)
     if len(values) < 2:
         return {
             "coefficient_of_variation": None,
@@ -475,7 +490,7 @@ def _summarize_consistency(segments: Sequence[Mapping[str, Any]]) -> dict[str, A
 
 def _summarize_anomalies(segments: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """Flags segments more than 1.5 sigma away from the mean km/L."""
-    values = [float(seg["km_per_liter"]) for seg in segments if seg.get("km_per_liter")]
+    values = _segment_values(segments)
     if len(values) < 3:
         return []
 
@@ -513,7 +528,7 @@ def _summarize_comparison(
     segments: Sequence[Mapping[str, Any]], window: int = 3
 ) -> dict[str, Any]:
     """Compares the latest window of segments against the window before it."""
-    values = [float(seg["km_per_liter"]) for seg in segments if seg.get("km_per_liter")]
+    values = _segment_values(segments)
     size = min(window, len(values) // 2)
     if size < 1:
         return {
@@ -673,6 +688,170 @@ def _score_efficiency(
     }
 
 
+def _insight_efficiency(km_per_liter: float | None) -> list[dict[str, str]]:
+    """Grades the weighted average against the thrifty/poor thresholds."""
+    if km_per_liter is None:
+        return []
+    if km_per_liter >= THRIFTY_KM_PER_LITER:
+        return [
+            _insight(
+                LEVEL_GOOD,
+                f"Konsumsi irit ({km_per_liter:.1f} km/L)",
+                "Efisiensi berada di atas 45 km/L, kondisi mesin dan cara berkendara baik.",
+            )
+        ]
+    if km_per_liter >= POOR_KM_PER_LITER:
+        return [
+            _insight(
+                LEVEL_INFO,
+                f"Konsumsi wajar ({km_per_liter:.1f} km/L)",
+                "Masih dalam rentang normal untuk pemakaian harian dalam kota.",
+            )
+        ]
+    return [
+        _insight(
+            LEVEL_WARNING,
+            f"Konsumsi boros ({km_per_liter:.1f} km/L)",
+            "Di bawah 35 km/L. Periksa tekanan angin ban, filter udara, dan busi.",
+        )
+    ]
+
+
+def _insight_trend(trend: Mapping[str, Any]) -> list[dict[str, str]]:
+    direction = trend.get("direction")
+    change = abs(trend.get("change_pct") or 0)
+    if direction == "declining":
+        return [
+            _insight(
+                LEVEL_WARNING,
+                "Efisiensi menurun",
+                f"Tren turun {change:.1f}% dari segmen pertama ke terakhir.",
+            )
+        ]
+    if direction == "improving":
+        return [
+            _insight(
+                LEVEL_GOOD,
+                "Efisiensi membaik",
+                f"Tren naik {change:.1f}% dari segmen pertama ke terakhir.",
+            )
+        ]
+    return []
+
+
+def _insight_partial_fills(summary: Mapping[str, Any]) -> list[dict[str, str]]:
+    partial = summary.get("partial_fills", 0)
+    if partial <= 0:
+        return []
+    return [
+        _insight(
+            LEVEL_INFO,
+            f"{partial} isi parsial",
+            "Isi parsial tetap dihitung ke segmen berikutnya, tapi full tank memberi angka paling akurat.",
+        )
+    ]
+
+
+def _insight_price_spread(summary: Mapping[str, Any]) -> list[dict[str, str]]:
+    price_min = summary.get("price_per_liter_min")
+    price_max = summary.get("price_per_liter_max")
+    if not (price_min and price_max and price_max > price_min):
+        return []
+    spread = ((price_max - price_min) / price_min) * 100
+    if spread < 10:
+        return []
+    return [
+        _insight(
+            LEVEL_INFO,
+            f"Selisih harga {spread:.0f}%",
+            f"Harga terendah Rp{_rupiah(price_min)}/L dan tertinggi Rp{_rupiah(price_max)}/L.",
+        )
+    ]
+
+
+def _insight_tank(
+    vehicle: Mapping[str, Any] | None, km_per_liter: float | None
+) -> list[dict[str, str]]:
+    tank = _to_float((vehicle or {}).get("tank_capacity_liters"))
+    if not (tank > 0 and km_per_liter):
+        return []
+    return [
+        _insight(
+            LEVEL_INFO,
+            f"Jarak satu tangki ~{tank * km_per_liter:.0f} km",
+            f"Perhitungan dari tangki {tank:.1f} L dikali {km_per_liter:.1f} km/L.",
+        )
+    ]
+
+
+def _insight_anomalies(anomalies: Sequence[Mapping[str, Any]] | None) -> list[dict[str, str]]:
+    rows: list[dict[str, str]] = []
+    for anomaly in list(anomalies or [])[:2]:
+        deviation = anomaly.get("deviation_pct")
+        if deviation is None:
+            continue
+        end_date = anomaly.get("end_date")
+        value = float(anomaly.get("km_per_liter") or 0)
+        if anomaly.get("direction") == "below":
+            rows.append(
+                _insight(
+                    LEVEL_WARNING,
+                    f"Segmen boros {abs(deviation):.0f}% di bawah rata-rata",
+                    f"Segmen yang berakhir {end_date} hanya {value:.1f} km/L. "
+                    "Cek tekanan ban, beban bawaan, atau kemacetan parah.",
+                )
+            )
+        else:
+            rows.append(
+                _insight(
+                    LEVEL_GOOD,
+                    f"Segmen irit {deviation:.0f}% di atas rata-rata",
+                    f"Segmen yang berakhir {end_date} mencapai {value:.1f} km/L. "
+                    "Pola berkendara ini yang perlu dipertahankan.",
+                )
+            )
+    return rows
+
+
+def _insight_comparison(comparison: Mapping[str, Any] | None) -> list[dict[str, str]]:
+    delta = (comparison or {}).get("delta_pct")
+    if delta is None or abs(float(delta)) < 5:
+        return []
+    window = (comparison or {}).get("window") or 0
+    if float(delta) < 0:
+        return [
+            _insight(
+                LEVEL_WARNING,
+                f"{window} segmen terakhir turun {abs(float(delta)):.1f}%",
+                "Dibanding periode sebelumnya, konsumsi BBM sedang memburuk.",
+            )
+        ]
+    return [
+        _insight(
+            LEVEL_GOOD,
+            f"{window} segmen terakhir naik {float(delta):.1f}%",
+            "Dibanding periode sebelumnya, konsumsi BBM sedang membaik.",
+        )
+    ]
+
+
+def _insight_price_trend(price_trend: Mapping[str, Any] | None) -> list[dict[str, str]]:
+    change = (price_trend or {}).get("change_pct")
+    if change is None or abs(float(change)) < 5:
+        return []
+    first = float((price_trend or {}).get("first") or 0)
+    last = float((price_trend or {}).get("last") or 0)
+    direction = "naik" if float(change) > 0 else "turun"
+    return [
+        _insight(
+            LEVEL_INFO,
+            f"Harga BBM {direction} {abs(float(change)):.1f}%",
+            f"Dari Rp{_rupiah(first)}/L ke Rp{_rupiah(last)}/L. "
+            "Perubahan biaya per km sebagian berasal dari harga, bukan mesin.",
+        )
+    ]
+
+
 def _build_insights(
     summary: Mapping[str, Any],
     efficiency: Mapping[str, Any],
@@ -682,160 +861,79 @@ def _build_insights(
     comparison: Mapping[str, Any] | None = None,
     price_trend: Mapping[str, Any] | None = None,
 ) -> list[dict[str, str]]:
-    insights: list[dict[str, str]] = []
-    km_per_liter = efficiency.get("km_per_liter")
-
+    """Collects every insight in display order."""
     if efficiency.get("sample_segments", 0) == 0:
-        insights.append(
-            {
-                "level": LEVEL_INFO,
-                "title": "Butuh dua kali full tank",
-                "detail": "Konsumsi hanya bisa dihitung setelah ada dua catatan full tank berurutan.",
-            }
-        )
-        return insights
-
-    if km_per_liter is not None:
-        if km_per_liter >= THRIFTY_KM_PER_LITER:
-            insights.append(
-                {
-                    "level": LEVEL_GOOD,
-                    "title": f"Konsumsi irit ({km_per_liter:.1f} km/L)",
-                    "detail": "Efisiensi berada di atas 45 km/L, kondisi mesin dan cara berkendara baik.",
-                }
+        return [
+            _insight(
+                LEVEL_INFO,
+                "Butuh dua kali full tank",
+                "Konsumsi hanya bisa dihitung setelah ada dua catatan full tank berurutan.",
             )
-        elif km_per_liter >= POOR_KM_PER_LITER:
-            insights.append(
-                {
-                    "level": LEVEL_INFO,
-                    "title": f"Konsumsi wajar ({km_per_liter:.1f} km/L)",
-                    "detail": "Masih dalam rentang normal untuk pemakaian harian dalam kota.",
-                }
-            )
-        else:
-            insights.append(
-                {
-                    "level": LEVEL_WARNING,
-                    "title": f"Konsumsi boros ({km_per_liter:.1f} km/L)",
-                    "detail": "Di bawah 35 km/L. Periksa tekanan angin ban, filter udara, dan busi.",
-                }
-            )
+        ]
 
-    direction = trend.get("direction")
-    if direction == "declining":
-        insights.append(
-            {
-                "level": LEVEL_WARNING,
-                "title": "Efisiensi menurun",
-                "detail": f"Tren turun {abs(trend.get('change_pct') or 0):.1f}% dari segmen pertama ke terakhir.",
-            }
-        )
-    elif direction == "improving":
-        insights.append(
-            {
-                "level": LEVEL_GOOD,
-                "title": "Efisiensi membaik",
-                "detail": f"Tren naik {abs(trend.get('change_pct') or 0):.1f}% dari segmen pertama ke terakhir.",
-            }
-        )
+    km_per_liter = efficiency.get("km_per_liter")
+    return [
+        *_insight_efficiency(km_per_liter),
+        *_insight_trend(trend),
+        *_insight_partial_fills(summary),
+        *_insight_price_spread(summary),
+        *_insight_tank(vehicle, km_per_liter),
+        *_insight_anomalies(anomalies),
+        *_insight_comparison(comparison),
+        *_insight_price_trend(price_trend),
+    ]
 
-    partial = summary.get("partial_fills", 0)
-    if partial > 0:
-        insights.append(
-            {
-                "level": LEVEL_INFO,
-                "title": f"{partial} isi parsial",
-                "detail": "Isi parsial tetap dihitung ke segmen berikutnya, tapi full tank memberi angka paling akurat.",
-            }
-        )
 
-    price_min = summary.get("price_per_liter_min")
-    price_max = summary.get("price_per_liter_max")
-    if price_min and price_max and price_max > price_min:
-        spread = ((price_max - price_min) / price_min) * 100
-        if spread >= 10:
-            insights.append(
-                {
-                    "level": LEVEL_INFO,
-                    "title": f"Selisih harga {spread:.0f}%",
-                    "detail": f"Harga terendah Rp{price_min:,.0f}/L dan tertinggi Rp{price_max:,.0f}/L.".replace(",", "."),
-                }
-            )
+def _summarize_cost(
+    segments: Sequence[Mapping[str, Any]],
+    monthly: Sequence[Mapping[str, Any]],
+    summary: Mapping[str, Any],
+    vehicle: Mapping[str, Any] | None,
+    km_per_liter: float | None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Cost per distance plus the tank/monthly projection derived from it."""
+    total_distance = sum(float(seg["distance_km"]) for seg in segments)
+    total_segment_cost = sum(float(seg["cost"]) for seg in segments)
+    cost_per_km = total_segment_cost / total_distance if total_distance > 0 else None
+
+    months_with_data = len([row for row in monthly if row["cost"] > 0])
+    avg_monthly_cost = (
+        sum(row["cost"] for row in monthly) / months_with_data if months_with_data else None
+    )
+    avg_monthly_distance = (
+        sum(row["distance_km"] for row in monthly) / months_with_data if months_with_data else None
+    )
 
     tank = _to_float((vehicle or {}).get("tank_capacity_liters"))
-    if tank > 0 and km_per_liter:
-        insights.append(
-            {
-                "level": LEVEL_INFO,
-                "title": f"Jarak satu tangki ~{tank * km_per_liter:.0f} km",
-                "detail": f"Perhitungan dari tangki {tank:.1f} L dikali {km_per_liter:.1f} km/L.",
-            }
-        )
+    price = summary.get("avg_price_per_liter")
+    yearly_cost = avg_monthly_cost * 12 if avg_monthly_cost else None
 
-    for anomaly in list(anomalies or [])[:2]:
-        deviation = anomaly.get("deviation_pct")
-        if deviation is None:
-            continue
-        if anomaly.get("direction") == "below":
-            insights.append(
-                {
-                    "level": LEVEL_WARNING,
-                    "title": f"Segmen boros {abs(deviation):.0f}% di bawah rata-rata",
-                    "detail": (
-                        f"Segmen yang berakhir {anomaly.get('end_date')} hanya "
-                        f"{float(anomaly.get('km_per_liter') or 0):.1f} km/L. "
-                        "Cek tekanan ban, beban bawaan, atau kemacetan parah."
-                    ),
-                }
-            )
-        else:
-            insights.append(
-                {
-                    "level": LEVEL_GOOD,
-                    "title": f"Segmen irit {deviation:.0f}% di atas rata-rata",
-                    "detail": (
-                        f"Segmen yang berakhir {anomaly.get('end_date')} mencapai "
-                        f"{float(anomaly.get('km_per_liter') or 0):.1f} km/L. "
-                        "Pola berkendara ini yang perlu dipertahankan."
-                    ),
-                }
-            )
+    cost = {
+        "total_distance_km": _round(total_distance, 1),
+        "total_segment_cost": _round(total_segment_cost, 2),
+        "cost_per_km": _round(cost_per_km, 2),
+        "cost_per_100km": _round(cost_per_km * 100, 2) if cost_per_km is not None else None,
+        "cost_per_month": _round(avg_monthly_cost, 2),
+        "cost_per_day": _round(avg_monthly_cost / 30, 2) if avg_monthly_cost else None,
+    }
 
-    comparison_delta = (comparison or {}).get("delta_pct")
-    if comparison_delta is not None and abs(float(comparison_delta)) >= 5:
-        window = (comparison or {}).get("window") or 0
-        if float(comparison_delta) < 0:
-            insights.append(
-                {
-                    "level": LEVEL_WARNING,
-                    "title": f"{window} segmen terakhir turun {abs(float(comparison_delta)):.1f}%",
-                    "detail": "Dibanding periode sebelumnya, konsumsi BBM sedang memburuk.",
-                }
-            )
-        else:
-            insights.append(
-                {
-                    "level": LEVEL_GOOD,
-                    "title": f"{window} segmen terakhir naik {float(comparison_delta):.1f}%",
-                    "detail": "Dibanding periode sebelumnya, konsumsi BBM sedang membaik.",
-                }
-            )
+    projection = {
+        "tank_capacity_liters": _round(tank, 2) if tank > 0 else None,
+        "estimated_range_km": _round(tank * km_per_liter, 1) if tank > 0 and km_per_liter else None,
+        "avg_monthly_cost": _round(avg_monthly_cost, 2),
+        "avg_monthly_distance_km": _round(avg_monthly_distance, 1),
+        "avg_monthly_liters": _round(avg_monthly_cost / price, 3)
+        if avg_monthly_cost and price
+        else None,
+        "estimated_yearly_cost": _round(yearly_cost, 2),
+        "estimated_yearly_liters": _round(yearly_cost / price, 3) if yearly_cost and price else None,
+        "days_per_tank": _round(tank / (avg_monthly_distance / 30), 1)
+        if tank > 0 and avg_monthly_distance
+        else None,
+        "cost_per_day": _round(avg_monthly_cost / 30, 2) if avg_monthly_cost else None,
+    }
 
-    price_change = (price_trend or {}).get("change_pct")
-    if price_change is not None and abs(float(price_change)) >= 5:
-        insights.append(
-            {
-                "level": LEVEL_INFO,
-                "title": f"Harga BBM {'naik' if float(price_change) > 0 else 'turun'} {abs(float(price_change)):.1f}%",
-                "detail": (
-                    f"Dari Rp{float((price_trend or {}).get('first') or 0):,.0f}/L ke "
-                    f"Rp{float((price_trend or {}).get('last') or 0):,.0f}/L. "
-                    "Perubahan biaya per km sebagian berasal dari harga, bukan mesin."
-                ).replace(",", "."),
-            }
-        )
-
-    return insights
+    return cost, projection
 
 
 def analyze_fuel_consumption(
@@ -871,60 +969,15 @@ def analyze_fuel_consumption(
     weekday = _summarize_weekday(segments)
     score = _score_efficiency(efficiency, trend, consistency)
 
-    total_distance = sum(float(seg["distance_km"]) for seg in segments)
-    total_segment_cost = sum(float(seg["cost"]) for seg in segments)
-    km_per_liter = efficiency.get("km_per_liter")
-
-    cost_per_km = total_segment_cost / total_distance if total_distance > 0 else None
-    cost_per_100km = cost_per_km * 100 if cost_per_km is not None else None
-
-    months_with_data = len([row for row in monthly if row["cost"] > 0])
-    avg_monthly_cost = (
-        sum(row["cost"] for row in monthly) / months_with_data if months_with_data else None
+    cost, projection = _summarize_cost(
+        segments, monthly, summary, vehicle, efficiency.get("km_per_liter")
     )
-    avg_monthly_distance = (
-        sum(row["distance_km"] for row in monthly) / months_with_data if months_with_data else None
-    )
-
-    tank = _to_float((vehicle or {}).get("tank_capacity_liters"))
-    estimated_range_km = tank * km_per_liter if tank > 0 and km_per_liter else None
-
-    projection = {
-        "tank_capacity_liters": _round(tank, 2) if tank > 0 else None,
-        "estimated_range_km": _round(estimated_range_km, 1),
-        "avg_monthly_cost": _round(avg_monthly_cost, 2),
-        "avg_monthly_distance_km": _round(avg_monthly_distance, 1),
-        "avg_monthly_liters": _round(
-            avg_monthly_cost / summary["avg_price_per_liter"]
-            if avg_monthly_cost and summary.get("avg_price_per_liter")
-            else None,
-            3,
-        ),
-        "estimated_yearly_cost": _round(avg_monthly_cost * 12, 2) if avg_monthly_cost else None,
-        "estimated_yearly_liters": _round(
-            (avg_monthly_cost * 12) / summary["avg_price_per_liter"]
-            if avg_monthly_cost and summary.get("avg_price_per_liter")
-            else None,
-            3,
-        ),
-        "days_per_tank": _round(tank / (avg_monthly_distance / 30), 1)
-        if tank > 0 and avg_monthly_distance
-        else None,
-        "cost_per_day": _round(avg_monthly_cost / 30, 2) if avg_monthly_cost else None,
-    }
 
     return {
         "summary": summary,
         "efficiency": efficiency,
         "trend": trend,
-        "cost": {
-            "total_distance_km": _round(total_distance, 1),
-            "total_segment_cost": _round(total_segment_cost, 2),
-            "cost_per_km": _round(cost_per_km, 2),
-            "cost_per_100km": _round(cost_per_100km, 2),
-            "cost_per_month": _round(avg_monthly_cost, 2),
-            "cost_per_day": _round(avg_monthly_cost / 30, 2) if avg_monthly_cost else None,
-        },
+        "cost": cost,
         "segments": segments,
         "monthly": monthly,
         "brands": brands,

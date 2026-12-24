@@ -20,9 +20,9 @@ import { formatIDR, formatNumber } from "../utils/metrics.js";
 const WEEKDAY_LABELS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
 
 const KIND_STYLES = {
-  fuel: { solid: "bg-sky-600 text-white", dot: "bg-sky-600", label: "Isi BBM" },
-  service: { solid: "bg-orange-500 text-white", dot: "bg-orange-500", label: "Servis" },
-  payment: { solid: "bg-emerald-600 text-white", dot: "bg-emerald-600", label: "Pembayaran" }
+  fuel: { solid: "bg-sky-600 text-white", dot: "bg-sky-600" },
+  service: { solid: "bg-orange-500 text-white", dot: "bg-orange-500" },
+  payment: { solid: "bg-emerald-600 text-white", dot: "bg-emerald-600" }
 };
 
 const REMINDER_STYLES = {
@@ -61,6 +61,25 @@ const PAYMENT_KEYWORDS = ["pajak", "stnk", "plat", "samsat", "perpanjang"];
  * @property {boolean} inMonth
  * @property {boolean} isToday
  */
+
+/**
+ * Builds a calendar entry with the shared defaults filled in.
+ *
+ * @param {Partial<CalendarEntry> & Pick<CalendarEntry, "id" | "date" | "kind" | "title">} entry
+ * @returns {CalendarEntry}
+ */
+function makeEntry(entry) {
+  return {
+    label: "",
+    cost: 0,
+    reminder: false,
+    tone: "amber",
+    action: "",
+    actionRuleId: "",
+    whatsappUrl: "",
+    ...entry
+  };
+}
 
 /**
  * @param {string} monthKey
@@ -197,20 +216,17 @@ export function collectCalendarEntries({
         .toLowerCase();
       if (query && !haystack.includes(query)) continue;
 
-      entries.push({
-        id: `fuel-${log.id}`,
-        date,
-        kind: "fuel",
-        title: String(log.fuel_brand || "BBM"),
-        label: `${formatNumber(log.liters, 2)} L`,
-        cost: Number(log.total_cost) || 0,
-        reminder: false,
-        tone: "amber",
-        action: "",
-        actionRuleId: "",
-        whatsappUrl: "",
-        log
-      });
+      entries.push(
+        makeEntry({
+          id: `fuel-${log.id}`,
+          date,
+          kind: "fuel",
+          title: String(log.fuel_brand || "BBM"),
+          label: `${formatNumber(log.liters, 2)} L`,
+          cost: Number(log.total_cost) || 0,
+          log
+        })
+      );
     }
   }
 
@@ -225,20 +241,17 @@ export function collectCalendarEntries({
       if (query && !haystack.includes(query)) continue;
 
       const payment = isPaymentLog(log.title);
-      entries.push({
-        id: `maint-${log.id}`,
-        date,
-        kind: payment ? "payment" : "service",
-        title: String(log.title || "Servis"),
-        label: payment ? "Pembayaran" : "Servis",
-        cost: Number(log.total_cost) || 0,
-        reminder: false,
-        tone: "amber",
-        action: "",
-        actionRuleId: "",
-        whatsappUrl: "",
-        log
-      });
+      entries.push(
+        makeEntry({
+          id: `maint-${log.id}`,
+          date,
+          kind: payment ? "payment" : "service",
+          title: String(log.title || "Servis"),
+          label: payment ? "Pembayaran" : "Servis",
+          cost: Number(log.total_cost) || 0,
+          log
+        })
+      );
     }
   }
 
@@ -248,19 +261,20 @@ export function collectCalendarEntries({
       if (!date) continue;
       if (query && !String(reminder.title || "").toLowerCase().includes(query)) continue;
 
-      entries.push({
-        id: reminder.id,
-        date,
-        kind: "reminder",
-        title: reminder.title,
-        label: reminder.label,
-        cost: 0,
-        reminder: true,
-        tone: reminderTone(date, today),
-        action: reminder.action,
-        actionRuleId: reminder.actionRuleId || "",
-        whatsappUrl: reminder.whatsappUrl || ""
-      });
+      entries.push(
+        makeEntry({
+          id: reminder.id,
+          date,
+          kind: "reminder",
+          title: reminder.title,
+          label: reminder.label,
+          reminder: true,
+          tone: reminderTone(date, today),
+          action: reminder.action,
+          actionRuleId: reminder.actionRuleId || "",
+          whatsappUrl: reminder.whatsappUrl || ""
+        })
+      );
     }
   }
 
@@ -274,18 +288,22 @@ export function collectCalendarEntries({
 }
 
 /**
+ * Reminders use the dashed tone palette; logs use the solid kind palette.
+ *
+ * @param {CalendarEntry} entry
+ * @returns {{ solid: string, dot: string }}
+ */
+function resolveEntryStyle(entry) {
+  if (entry.reminder) return REMINDER_STYLES[entry.tone] || REMINDER_STYLES.amber;
+  return KIND_STYLES[entry.kind] || KIND_STYLES.service;
+}
+
+/**
  * @param {CalendarEntry} entry
  * @returns {string}
  */
 function renderDesktopBadge(entry) {
-  if (entry.reminder) {
-    const style = REMINDER_STYLES[entry.tone];
-    return `<span class="block truncate rounded px-1 py-0.5 text-[10px] font-semibold ${style.solid}">${escapeHtml(
-      entry.title
-    )}</span>`;
-  }
-
-  const style = KIND_STYLES[entry.kind] || KIND_STYLES.service;
+  const style = resolveEntryStyle(entry);
   return `<span class="block truncate rounded px-1 py-0.5 text-[10px] font-semibold ${style.solid}">${escapeHtml(
     entry.title
   )}</span>`;
@@ -296,13 +314,9 @@ function renderDesktopBadge(entry) {
  * @returns {string}
  */
 function renderMobileDot(entry) {
-  if (entry.reminder) {
-    const style = REMINDER_STYLES[entry.tone];
-    return `<span class="h-2 w-2 shrink-0 rounded-full ${style.dot}"></span>`;
-  }
-
-  const style = KIND_STYLES[entry.kind] || KIND_STYLES.service;
-  return `<span class="h-1.5 w-1.5 shrink-0 rounded-full ${style.dot}"></span>`;
+  const style = resolveEntryStyle(entry);
+  const size = entry.reminder ? "h-2 w-2" : "h-1.5 w-1.5";
+  return `<span class="${size} shrink-0 rounded-full ${style.dot}"></span>`;
 }
 
 /**
@@ -351,19 +365,150 @@ function renderCell(cell, cellEntries, selectedDate) {
 }
 
 /**
- * @param {CalendarEntry[]} entries
- * @param {(entry: CalendarEntry) => string} renderEntryRow
- * @param {string} emptyMessage
+ * Month navigation, month label and the month totals.
+ *
+ * @param {{ label: string }} grid
+ * @param {number} totalCost
+ * @param {number} transactionCount
  * @returns {string}
  */
-function renderPanelRows(entries, renderEntryRow, emptyMessage) {
-  if (!entries.length) {
-    return `<p class="py-6 text-center text-sm text-slate-500">${escapeHtml(emptyMessage)}</p>`;
-  }
+function renderCalendarHeader(grid, totalCost, transactionCount) {
+  return `
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          data-cal-nav="-1"
+          aria-label="Bulan sebelumnya"
+          class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50"
+        >
+          &lsaquo;
+        </button>
+        <p class="min-w-[8.5rem] text-center text-sm font-bold text-slate-900">${escapeHtml(
+          grid.label
+        )}</p>
+        <button
+          type="button"
+          data-cal-nav="1"
+          aria-label="Bulan berikutnya"
+          class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50"
+        >
+          &rsaquo;
+        </button>
+        <button
+          type="button"
+          data-cal-today
+          class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50"
+        >
+          Hari Ini
+        </button>
+      </div>
 
-  return `<div class="divide-y divide-slate-100">${entries
-    .map((entry) => renderEntryRow(entry))
-    .join("")}</div>`;
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 tabular-nums">
+          ${escapeHtml(formatIDR(totalCost))}
+        </span>
+        <span class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 tabular-nums">
+          ${transactionCount} transaksi
+        </span>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * Colour legend plus the reminder visibility toggle.
+ *
+ * @param {boolean} showReminders
+ * @returns {string}
+ */
+function renderCalendarLegend(showReminders) {
+  return `
+    <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-y border-slate-100 py-2">
+      <div class="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-600">
+        <span class="inline-flex items-center gap-1.5">
+          <span class="h-2 w-2 rounded-full bg-sky-600"></span> Isi BBM
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="h-2 w-2 rounded-full bg-orange-500"></span> Servis / Ganti Oli
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="h-2 w-2 rounded-full bg-emerald-600"></span> Pembayaran Jasa / Pajak
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="h-2 w-2 rounded-full border-2 border-amber-500"></span> Jatuh Tempo
+        </span>
+      </div>
+
+      <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+        <input
+          type="checkbox"
+          id="calendar-show-reminders"
+          ${showReminders ? "checked" : ""}
+          class="h-3.5 w-3.5 rounded border-slate-300 text-sky-600"
+        />
+        Tampilkan Pengingat Jatuh Tempo
+      </label>
+    </div>
+  `;
+}
+
+/**
+ * Detail panel below the grid: selected date rows or the whole month.
+ *
+ * @param {{
+ *   panelTitle: string,
+ *   panelEntries: CalendarEntry[],
+ *   panelRows: string,
+ *   selectedDate: string | null,
+ *   emptyMessage: string,
+ *   addButtonDate: string
+ * }} params
+ * @returns {string}
+ */
+function renderCalendarPanel({
+  panelTitle,
+  panelEntries,
+  panelRows,
+  selectedDate,
+  emptyMessage,
+  addButtonDate
+}) {
+  return `
+    <div class="mt-4 border-t border-slate-100 pt-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="text-sm font-bold text-slate-900">${escapeHtml(panelTitle)}</p>
+        ${
+          selectedDate
+            ? `<button
+                type="button"
+                data-cal-show-all
+                class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50"
+              >
+                Tampilkan Semua Bulan
+              </button>`
+            : ""
+        }
+      </div>
+
+      <div class="mt-2">
+        ${
+          panelEntries.length
+            ? `<div class="divide-y divide-slate-100">${panelRows}</div>`
+            : `<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-6 text-center">
+                <p class="text-sm text-slate-500">${escapeHtml(emptyMessage)}</p>
+                <button
+                  type="button"
+                  data-add-log-date="${escapeHtml(addButtonDate)}"
+                  class="mt-3 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-sky-700"
+                >
+                  + Tambah Log di Tanggal Ini
+                </button>
+              </div>`
+        }
+      </div>
+    </div>
+  `;
 }
 
 /**
@@ -431,72 +576,9 @@ export function renderLogCalendar({
   const addButtonDate = selectedDate || "";
 
   return `
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div class="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          data-cal-nav="-1"
-          aria-label="Bulan sebelumnya"
-          class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50"
-        >
-          &lsaquo;
-        </button>
-        <p class="min-w-[8.5rem] text-center text-sm font-bold text-slate-900">${escapeHtml(
-          grid.label
-        )}</p>
-        <button
-          type="button"
-          data-cal-nav="1"
-          aria-label="Bulan berikutnya"
-          class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50"
-        >
-          &rsaquo;
-        </button>
-        <button
-          type="button"
-          data-cal-today
-          class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50"
-        >
-          Hari Ini
-        </button>
-      </div>
+    ${renderCalendarHeader(grid, totalCost, historical.length)}
 
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 tabular-nums">
-          ${escapeHtml(formatIDR(totalCost))}
-        </span>
-        <span class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 tabular-nums">
-          ${historical.length} transaksi
-        </span>
-      </div>
-    </div>
-
-    <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-y border-slate-100 py-2">
-      <div class="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-600">
-        <span class="inline-flex items-center gap-1.5">
-          <span class="h-2 w-2 rounded-full bg-sky-600"></span> Isi BBM
-        </span>
-        <span class="inline-flex items-center gap-1.5">
-          <span class="h-2 w-2 rounded-full bg-orange-500"></span> Servis / Ganti Oli
-        </span>
-        <span class="inline-flex items-center gap-1.5">
-          <span class="h-2 w-2 rounded-full bg-emerald-600"></span> Pembayaran Jasa / Pajak
-        </span>
-        <span class="inline-flex items-center gap-1.5">
-          <span class="h-2 w-2 rounded-full border-2 border-amber-500"></span> Jatuh Tempo
-        </span>
-      </div>
-
-      <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
-        <input
-          type="checkbox"
-          id="calendar-show-reminders"
-          ${showReminders ? "checked" : ""}
-          class="h-3.5 w-3.5 rounded border-slate-300 text-sky-600"
-        />
-        Tampilkan Pengingat Jatuh Tempo
-      </label>
-    </div>
+    ${renderCalendarLegend(showReminders)}
 
     <div class="mt-3 grid grid-cols-7 gap-1 text-center text-[10px] font-bold uppercase tracking-wide text-slate-400">
       ${grid.weekdayLabels.map((label) => `<span>${label}</span>`).join("")}
@@ -504,39 +586,14 @@ export function renderLogCalendar({
 
     <div class="mt-1 space-y-1">${gridHtml}</div>
 
-    <div class="mt-4 border-t border-slate-100 pt-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <p class="text-sm font-bold text-slate-900">${escapeHtml(panelTitle)}</p>
-        ${
-          selectedDate
-            ? `<button
-                type="button"
-                data-cal-show-all
-                class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50"
-              >
-                Tampilkan Semua Bulan
-              </button>`
-            : ""
-        }
-      </div>
-
-      <div class="mt-2">
-        ${
-          panelEntries.length
-            ? `<div class="divide-y divide-slate-100">${panelRows}</div>`
-            : `<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-6 text-center">
-                <p class="text-sm text-slate-500">${escapeHtml(emptyMessage)}</p>
-                <button
-                  type="button"
-                  data-add-log-date="${escapeHtml(addButtonDate)}"
-                  class="mt-3 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-sky-700"
-                >
-                  + Tambah Log di Tanggal Ini
-                </button>
-              </div>`
-        }
-      </div>
-    </div>
+    ${renderCalendarPanel({
+      panelTitle,
+      panelEntries,
+      panelRows,
+      selectedDate,
+      emptyMessage,
+      addButtonDate
+    })}
   `;
 }
 
