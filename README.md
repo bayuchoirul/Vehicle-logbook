@@ -15,7 +15,7 @@ Aplikasi web pencatat riwayat operasional kendaraan berbasis **Progressive Web A
 * **Autentikasi Pengguna:** Sistem pendaftaran dan masuk (*login*) yang terintegrasi dengan Supabase Auth.
 * **Dashboard Ringkasan (`index.html`):** Pemantauan metrik utama kendaraan (total jarak tempuh, riwayat terkini, dan ringkasan operasional) serta formulir pencatatan cepat.
 * **Analisis Konsumsi BBM (`analytics/fuel_consumption.py`):** Mesin analitik Python yang menghitung konsumsi secara rinci dengan metode *full-to-full*: km/L berbobot jarak, L/100 km, biaya per km, tren regresi linear, rekap bulanan, efisiensi per merek BBM, proyeksi jarak per tangki, dan temuan otomatis. Hasilnya tampil di dashboard.
-* **Riwayat Lengkap & Ekspor CSV (`logs.html`):** Tabel riwayat perjalanan dan catatan kendaraan yang terstruktur dengan fitur unduh laporan ke format `.csv`.
+* **Riwayat Lengkap & Ekspor CSV (`logs.html`):** Log BBM dan log servis digabung dalam satu tampilan kronologis (dikelompokkan per bulan) dengan badge jenis, ringkasan biaya, pencarian gabungan, serta mode kalender. Tersedia fitur unduh laporan ke format `.csv`.
 * **Aturan & Internal Komponen (`components.html`):** Daftar aturan interval KM/bulan, ambang peringatan, dan deskripsi tiap komponen, lengkap dengan pengingat servis yang dihitung dari riwayat log servis terakhir.
 * **Validasi Odometer Otomatis:** Menggunakan *database trigger* di PostgreSQL/Supabase untuk menjaga konsistensi pencatatan angka odometer.
 * **Keamanan Tingkat Baris (RLS):** Isolasi data ketat menggunakan *Row Level Security* Supabase sehingga pengguna hanya dapat mengakses dan mengelola data miliknya sendiri.
@@ -126,6 +126,7 @@ vehicle-logbook/
 │       ├── dom.js
 │       ├── forecast.js            # Km/hari, prediksi tanggal ganti & TCO
 │       ├── format.js              # formatIDR/formatNumber/parseNumericInput
+│       ├── log-timeline.js        # Gabungan log BBM + servis jadi satu timeline kronologis
 │       ├── metrics.js             # Telemetri, belanja bulanan, merek BBM (barrel)
 │       ├── monthly-report.js      # Ringkasan, teks & CSV laporan bulanan
 │       ├── oil-reminder.js        # Jadwal oli bulanan + pengingat H-3 WhatsApp
@@ -155,7 +156,7 @@ vehicle-logbook/
 │   ├── station-finder.test.js       # Unit test pencarian SPBU
 │   └── ui-tokens.test.js            # Unit test palet status
 ├── index.html                     # Dashboard utama
-├── logs.html                      # Tabel riwayat lengkap + edit/hapus log
+├── logs.html                      # Riwayat gabungan BBM + servis (list/kalender) + edit/hapus log
 ├── components.html                # Aturan & internal komponen + pengingat servis dari riwayat log
 ├── login.html                     # Halaman login & registrasi
 ├── manifest.webmanifest           # Konfigurasi PWA

@@ -15,7 +15,7 @@ import {
   renderReminderRow,
   shiftMonthKey
 } from "../components/log-calendar.js";
-import { extractIsoDate, formatDateID, getLocalTodayIso } from "../utils/date.js";
+import { extractIsoDate, formatDateID, formatMonthYearID, getLocalTodayIso } from "../utils/date.js";
 import {
   bindModalDismissHandlers,
   closeModal,
@@ -31,6 +31,7 @@ import {
   setModalError,
   showToast
 } from "../utils/dom.js";
+import { buildLogTimeline, groupTimelineByMonth } from "../utils/log-timeline.js";
 import { buildMaintenanceForecast, computeKmPerDay } from "../utils/forecast.js";
 import {
   MAINTENANCE_CATEGORIES,
@@ -54,7 +55,6 @@ const state = {
   /** @type {import("../types.js").Vehicle[]} */
   vehicles: [],
   activeVehicleId: "",
-  activeTab: /** @type {"fuel" | "maintenance"} */ ("fuel"),
   viewMode: /** @type {"list" | "calendar"} */ ("list"),
   currentMonth: getLocalTodayIso().slice(0, 7),
   /** @type {string | null} */
@@ -103,6 +103,7 @@ function renderAdminActions(kind, id) {
 
 /**
  * @param {{
+ *   kindBadgeHtml: string,
  *   title: string,
  *   badgesHtml: string,
  *   metaLine: string,
@@ -111,11 +112,12 @@ function renderAdminActions(kind, id) {
  * }} params
  * @returns {string}
  */
-function renderLogRow({ title, badgesHtml, metaLine, cost, adminActionsHtml }) {
+function renderLogRow({ kindBadgeHtml, title, badgesHtml, metaLine, cost, adminActionsHtml }) {
   return `
     <div class="flex flex-wrap items-center justify-between gap-3 py-3.5">
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2">
+          ${kindBadgeHtml}
           <p class="text-sm font-bold text-slate-900">${escapeHtml(title)}</p>
           ${badgesHtml}
         </div>
@@ -129,23 +131,24 @@ function renderLogRow({ title, badgesHtml, metaLine, cost, adminActionsHtml }) {
   `;
 }
 
-function renderTabCounters() {
-  const fuelTab = qs("#tab-fuel");
-  const maintTab = qs("#tab-maint");
-  if (fuelTab) fuelTab.textContent = `Log BBM (${state.fuelLogs.length})`;
-  if (maintTab) maintTab.textContent = `Log Servis (${state.maintenanceLogs.length})`;
+function renderSummary() {
+  const container = qs("#logs-summary");
+  if (!container) return;
 
-  const activeClasses = ["bg-white", "text-slate-900", "shadow-xs"];
-  const inactiveClasses = ["text-slate-600", "hover:text-slate-900"];
+  const fuelCount = state.fuelLogs.length;
+  const maintCount = state.maintenanceLogs.length;
+  const totalCost =
+    state.fuelLogs.reduce((acc, log) => acc + (Number(log.total_cost) || 0), 0) +
+    state.maintenanceLogs.reduce((acc, log) => acc + (Number(log.total_cost) || 0), 0);
 
-  const isFuel = state.activeTab === "fuel";
-  const activeEl = isFuel ? fuelTab : maintTab;
-  const inactiveEl = isFuel ? maintTab : fuelTab;
+  const chip = (classes, text) =>
+    `<span class="rounded-full px-2.5 py-1 tabular-nums ${classes}">${escapeHtml(text)}</span>`;
 
-  activeEl?.classList.add(...activeClasses);
-  activeEl?.classList.remove(...inactiveClasses);
-  inactiveEl?.classList.remove(...activeClasses);
-  inactiveEl?.classList.add(...inactiveClasses);
+  container.innerHTML = [
+    chip("bg-sky-50 text-sky-700", `BBM ${fuelCount}`),
+    chip("bg-amber-50 text-amber-800", `Servis ${maintCount}`),
+    chip("bg-slate-100 text-slate-700", `Total ${formatIDR(totalCost)}`)
+  ].join("");
 }
 
 /**
@@ -169,6 +172,7 @@ function buildFuelRow(f) {
   )} km${f.station_name ? ` • ${escapeHtml(f.station_name)}` : ""}`;
 
   return renderLogRow({
+    kindBadgeHtml: `<span class="rounded-md bg-sky-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">BBM</span>`,
     title: f.fuel_brand || "BBM",
     badgesHtml,
     metaLine,
@@ -196,6 +200,7 @@ function buildMaintRow(m) {
   }`;
 
   return renderLogRow({
+    kindBadgeHtml: `<span class="rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">Servis</span>`,
     title: m.title,
     badgesHtml,
     metaLine,
@@ -345,7 +350,7 @@ function renderCalendar() {
     maintenanceLogs: state.maintenanceLogs,
     reminders: buildCalendarReminders(),
     searchQuery: state.searchQuery,
-    category: state.activeTab === "fuel" ? "fuel" : "maintenance",
+    category: "all",
     showReminders: state.showReminders,
     todayIso
   });
@@ -365,7 +370,7 @@ function renderCalendar() {
 }
 
 function renderLogs() {
-  renderTabCounters();
+  renderSummary();
   renderViewModeToggle();
 
   const isCalendar = state.viewMode === "calendar";
@@ -384,45 +389,38 @@ function renderLogsList() {
   const container = qs("#logs-list-container");
   if (!container) return;
 
-  const q = state.searchQuery.trim().toLowerCase();
-
-  if (state.activeTab === "fuel") {
-    const filtered = state.fuelLogs.filter((f) => {
-      if (!q) return true;
-      return (
-        String(f.fuel_brand || "").toLowerCase().includes(q) ||
-        String(f.station_name || "").toLowerCase().includes(q) ||
-        String(f.logged_at || "").includes(q) ||
-        String(f.odometer_km || "").includes(q)
-      );
-    });
-
-    if (!filtered.length) {
-      container.innerHTML = `<p class="py-8 text-center text-sm text-slate-500">Tidak ada catatan BBM yang cocok.</p>`;
-      return;
-    }
-
-    container.innerHTML = filtered.map(buildFuelRow).join("");
-    return;
-  }
-
-  const filteredMaint = state.maintenanceLogs.filter((m) => {
-    if (!q) return true;
-    const catLabel = MAINTENANCE_CATEGORIES[m.category] || m.category;
-    return (
-      String(m.title || "").toLowerCase().includes(q) ||
-      String(m.workshop_name || "").toLowerCase().includes(q) ||
-      String(catLabel).toLowerCase().includes(q) ||
-      String(m.logged_at || "").includes(q)
-    );
+  const timeline = buildLogTimeline({
+    fuelLogs: state.fuelLogs,
+    maintenanceLogs: state.maintenanceLogs,
+    searchQuery: state.searchQuery
   });
 
-  if (!filteredMaint.length) {
-    container.innerHTML = `<p class="py-8 text-center text-sm text-slate-500">Tidak ada catatan servis yang cocok.</p>`;
+  if (!timeline.length) {
+    container.innerHTML = `<p class="py-8 text-center text-sm text-slate-500">Tidak ada catatan BBM atau servis yang cocok.</p>`;
     return;
   }
 
-  container.innerHTML = filteredMaint.map(buildMaintRow).join("");
+  container.innerHTML = groupTimelineByMonth(timeline)
+    .map(
+      (group) => `
+        <div class="flex items-center justify-between gap-2 pt-3 pb-1">
+          <p class="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+            ${escapeHtml(group.monthKey ? formatMonthYearID(group.monthKey) : "Tanpa tanggal")}
+          </p>
+          <span class="text-[11px] font-semibold text-slate-400 tabular-nums">
+            ${group.entries.length} catatan
+          </span>
+        </div>
+        ${group.entries
+          .map((entry) =>
+            entry.kind === "fuel"
+              ? buildFuelRow(/** @type {import("../types.js").FuelLog} */ (entry.log))
+              : buildMaintRow(/** @type {import("../types.js").MaintenanceLog} */ (entry.log))
+          )
+          .join("")}
+      `
+    )
+    .join("");
 }
 
 async function loadLogsForActiveVehicle() {
@@ -548,16 +546,6 @@ function bindLogsEvents() {
     state.activeVehicleId = select.value;
     state.selectedDate = null;
     await loadLogsForActiveVehicle();
-  });
-
-  qs("#tab-fuel")?.addEventListener("click", () => {
-    state.activeTab = "fuel";
-    renderLogs();
-  });
-
-  qs("#tab-maint")?.addEventListener("click", () => {
-    state.activeTab = "maintenance";
-    renderLogs();
   });
 
   qs("#logs-search")?.addEventListener("input", (event) => {
