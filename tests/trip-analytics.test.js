@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   buildTripTrend,
   compareTripMonths,
+  deriveTripDistance,
   estimateTripFuel,
   summarizeTrips,
   tripRoute
@@ -32,6 +33,27 @@ test("tripRoute renders origin to destination and falls back to a dash", () => {
   assert.equal(tripRoute(makeTrip({ origin: "", destination: "Bandung" })), "— → Bandung");
   assert.equal(tripRoute(makeTrip({ origin: "Bogor", destination: "" })), "Bogor → —");
   assert.equal(tripRoute(makeTrip({ origin: "", destination: "" })), "—");
+});
+
+test("deriveTripDistance subtracts the odometers and rounds to one decimal", () => {
+  assert.deepEqual(deriveTripDistance(1200, 1218.5), { distanceKm: 18.5, error: null });
+  assert.deepEqual(deriveTripDistance("1.200,4", "1.218,9"), {
+    distanceKm: 18.5,
+    error: null
+  });
+});
+
+test("deriveTripDistance leaves the distance empty when an odometer is missing", () => {
+  assert.deepEqual(deriveTripDistance("", 1218), { distanceKm: null, error: null });
+  assert.deepEqual(deriveTripDistance(1200, null), { distanceKm: null, error: null });
+  assert.deepEqual(deriveTripDistance("abc", 1218), { distanceKm: null, error: null });
+});
+
+test("deriveTripDistance rejects an end odometer that is not greater", () => {
+  assert.equal(deriveTripDistance(1200, 1200).distanceKm, null);
+  assert.match(deriveTripDistance(1200, 1200).error || "", /lebih besar/);
+  assert.equal(deriveTripDistance(1200, 1100).distanceKm, null);
+  assert.match(deriveTripDistance(1200, 1100).error || "", /tidak boleh lebih kecil/);
 });
 
 test("summarizeTrips aggregates distance, months and routes", () => {

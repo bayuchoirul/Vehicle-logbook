@@ -47,6 +47,47 @@ export function tripRoute(trip) {
 }
 
 /**
+ * Derives a trip's distance from its odometer readings, so the distance field
+ * can be filled automatically and can never disagree with the odometers.
+ *
+ * @param {unknown} start
+ * @param {unknown} end
+ * @returns {{ distanceKm: number | null, error: string | null }}
+ */
+export function deriveTripDistance(start, end) {
+  const startKm = toOdometer(start);
+  const endKm = toOdometer(end);
+  if (startKm === null || endKm === null) return { distanceKm: null, error: null };
+  if (endKm < startKm) {
+    return {
+      distanceKm: null,
+      error: "Odometer akhir tidak boleh lebih kecil dari odometer awal."
+    };
+  }
+  if (endKm === startKm) {
+    return {
+      distanceKm: null,
+      error: "Odometer akhir harus lebih besar dari odometer awal."
+    };
+  }
+  return { distanceKm: round(endKm - startKm, 1), error: null };
+}
+
+/**
+ * @param {unknown} value
+ * @returns {number | null}
+ */
+function toOdometer(value) {
+  if (value === null || value === undefined) return null;
+  let raw = String(value).trim();
+  if (!raw) return null;
+  // Accept Indonesian formatting such as "1.200,4" as well as plain "1200.4".
+  if (raw.includes(",")) raw = raw.replace(/\./g, "").replace(",", ".");
+  const num = Number(raw);
+  return Number.isFinite(num) && num >= 0 ? num : null;
+}
+
+/**
  * @param {import("../types.js").Trip[]} [trips]
  * @returns {TripSummary}
  */

@@ -9,7 +9,9 @@ import {
   setModalError,
   showToast
 } from "../../../utils/dom.js";
+import { formatNumber } from "../../../utils/format.js";
 import { parseNumericInput } from "../../../utils/metrics.js";
+import { deriveTripDistance } from "../../../utils/trip-analytics.js";
 import { saveOrQueue } from "./shared.js";
 
 /**
@@ -27,6 +29,59 @@ export function registerTripDialog(
   { state, getActiveVehicle, ensureAdminOrToast, onDataChanged },
   { openAddVehicleModal }
 ) {
+  const distanceInput = /** @type {HTMLInputElement | null} */ (qs("#trip-distance"));
+  const odoStartInput = /** @type {HTMLInputElement | null} */ (qs("#trip-odo-start"));
+  const odoEndInput = /** @type {HTMLInputElement | null} */ (qs("#trip-odo-end"));
+  const distanceHint = qs("#trip-distance-hint");
+  const DEFAULT_DISTANCE_HINT =
+    "Isi odometer awal & akhir untuk menghitung jarak otomatis.";
+
+  /**
+   * @param {string} message
+   * @param {"muted" | "error"} [tone]
+   */
+  const setDistanceHint = (message, tone = "muted") => {
+    if (!distanceHint) return;
+    distanceHint.textContent = message;
+    const isError = tone === "error";
+    distanceHint.classList.toggle("text-rose-600", isError);
+    distanceHint.classList.toggle("dark:text-rose-400", isError);
+    distanceHint.classList.toggle("text-slate-500", !isError);
+    distanceHint.classList.toggle("dark:text-slate-400", !isError);
+  };
+
+  /**
+   * Keeps the distance field in sync with the odometer inputs while typing.
+   * When both odometers are valid the field is filled and locked, so the saved
+   * distance always matches the odometer readings.
+   */
+  const syncTripDistance = () => {
+    if (!distanceInput) return;
+    const { distanceKm, error } = deriveTripDistance(
+      odoStartInput?.value,
+      odoEndInput?.value
+    );
+
+    if (distanceKm !== null) {
+      distanceInput.value = String(distanceKm);
+      distanceInput.readOnly = true;
+      distanceInput.classList.add("bg-slate-100", "dark:bg-slate-800/60");
+      setDistanceHint(
+        `Dihitung otomatis dari odometer: ${formatNumber(distanceKm, 1)} km.`
+      );
+      return;
+    }
+
+    const wasAutoFilled = distanceInput.readOnly;
+    distanceInput.readOnly = false;
+    distanceInput.classList.remove("bg-slate-100", "dark:bg-slate-800/60");
+    if (wasAutoFilled) distanceInput.value = "";
+    setDistanceHint(error || DEFAULT_DISTANCE_HINT, error ? "error" : "muted");
+  };
+
+  odoStartInput?.addEventListener("input", syncTripDistance);
+  odoEndInput?.addEventListener("input", syncTripDistance);
+
   /**
    * @param {{ origin?: string, destination?: string, date?: string }} [prefill]
    */
@@ -47,6 +102,7 @@ export function registerTripDialog(
     setInputValue("#trip-odo-start", "");
     setInputValue("#trip-odo-end", "");
     setInputValue("#trip-notes", "");
+    syncTripDistance();
 
     openModal("modal-add-trip");
   };
@@ -68,10 +124,13 @@ export function registerTripDialog(
 
         // When both odometers are filled, the distance is derived from them so
         // the two numbers can never disagree.
-        const derivedDistance =
-          odoStart > 0 && odoEnd > odoStart ? odoEnd - odoStart : 0;
+        const derived = deriveTripDistance(
+          odoStart > 0 ? odoStart : null,
+          odoEnd > 0 ? odoEnd : null
+        );
+        if (derived.error) throw new Error(derived.error);
         const typedDistance = parseNumericInput(formData.get("distance_km"), 0);
-        const distance = derivedDistance > 0 ? derivedDistance : typedDistance;
+        const distance = derived.distanceKm ?? typedDistance;
 
         const payload = {
           vehicle_id: state.activeVehicleId,

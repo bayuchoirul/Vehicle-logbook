@@ -1,4 +1,5 @@
 import { getSupabaseClient } from "../supabase-client.js";
+import { deriveTripDistance } from "../../utils/trip-analytics.js";
 import { getAuthenticatedUserId, sanitizeOptionalText, unwrap } from "./shared.js";
 
 /**
@@ -34,7 +35,14 @@ export async function createTrip(payload) {
 
   const origin = String(payload.origin || "").trim();
   const destination = String(payload.destination || "").trim();
-  const distance = Number(payload.distance_km) || 0;
+  const odometerStart = toPositiveOrNull(payload.odometer_start);
+  const odometerEnd = toPositiveOrNull(payload.odometer_end);
+  const derived =
+    odometerStart > 0 && odometerEnd > 0
+      ? deriveTripDistance(odometerStart, odometerEnd)
+      : { distanceKm: null, error: null };
+  if (derived.error) throw new Error(derived.error);
+  const distance = derived.distanceKm ?? (Number(payload.distance_km) || 0);
 
   if (!origin) throw new Error("Titik A wajib diisi.");
   if (!destination) throw new Error("Titik B wajib diisi.");
@@ -47,8 +55,8 @@ export async function createTrip(payload) {
     origin,
     destination,
     distance_km: distance,
-    odometer_start: toPositiveOrNull(payload.odometer_start),
-    odometer_end: toPositiveOrNull(payload.odometer_end),
+    odometer_start: odometerStart,
+    odometer_end: odometerEnd,
     notes: sanitizeOptionalText(payload.notes)
   };
 
@@ -70,6 +78,12 @@ export async function updateTrip(tripId, updates) {
   if ("notes" in payload) payload.notes = sanitizeOptionalText(payload.notes);
   if ("odometer_start" in payload) payload.odometer_start = toPositiveOrNull(payload.odometer_start);
   if ("odometer_end" in payload) payload.odometer_end = toPositiveOrNull(payload.odometer_end);
+
+  if (payload.odometer_start > 0 && payload.odometer_end > 0) {
+    const derived = deriveTripDistance(payload.odometer_start, payload.odometer_end);
+    if (derived.error) throw new Error(derived.error);
+    payload.distance_km = derived.distanceKm;
+  }
 
   return unwrap(supabase.from("trips").update(payload).eq("id", tripId).select().single());
 }
