@@ -154,10 +154,39 @@ test("schema.sql makes seed and data sections fail-soft", () => {
   assert.match(schema, /RAISE NOTICE 'Seed harga BBM dilewati: %', SQLERRM;/);
 });
 
-test("schema.sql ends with the PostgREST reload and a verification query", () => {
-  assert.match(schema, /NOTIFY pgrst, 'reload schema';/);
-  assert.match(schema, /FROM information_schema\.tables t/);
-  assert.match(schema, /'vehicles', 'fuel_logs', 'maintenance_logs', 'trips',/);
+test("schema.sql creates public.trips before anything that can abort the run", () => {
+  // CREATE EXTENSION needs superuser rights. When it ran first, a permission
+  // failure aborted the whole script and public.trips was never created, which
+  // is exactly the PGRST205 the user kept hitting.
+  const lines = schema.split(/\r?\n/);
+  const tripsLine = lines.findIndex((l) =>
+    /^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?public\.trips/i.test(l.replace(/--.*$/, "").trim())
+  );
+  const extLine = lines.findIndex((l) =>
+    /CREATE\s+EXTENSION/i.test(l.replace(/--.*$/, "").trim())
+  );
+
+  assert.ok(tripsLine >= 0, "public.trips is never created");
+  assert.ok(extLine >= 0, "CREATE EXTENSION is missing");
+  assert.ok(
+    tripsLine < extLine,
+    `public.trips (line ${tripsLine + 1}) must come before CREATE EXTENSION (line ${extLine + 1})`
+  );
+});
+
+test("schema.sql wraps CREATE EXTENSION in an exception handler", () => {
+  assert.match(schema, /EXCEPTION WHEN OTHERS THEN\s*\n\s*RAISE NOTICE 'Ekstensi pgcrypto dilewati/);
+});
+
+test("schema.sql fails loudly when public.trips is still missing", () => {
+  assert.match(schema, /IF to_regclass\('public\.trips'\) IS NULL THEN/);
+  assert.match(schema, /RAISE EXCEPTION/);
+  assert.match(schema, /Verifikasi OK: public\.trips ada dengan % kolom\./);
+});
+
+test("schema.sql reloads the PostgREST cache right after trips and at the end", () => {
+  const reloads = schema.match(/NOTIFY pgrst, 'reload schema';/g) || [];
+  assert.ok(reloads.length >= 3, `expected >=3 reloads, got ${reloads.length}`);
 });
 
 test("the trips migration never hard-references a table that may not exist", () => {

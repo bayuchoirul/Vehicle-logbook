@@ -24,14 +24,63 @@
 -- Setelah Run: LOGOUT lalu LOGIN ulang di aplikasi agar JWT memuat role admin.
 -- ============================================================================
 
-CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+-- ============================================================================
+-- 0. PRASYARAT — dibuat fail-soft
+-- CREATE EXTENSION butuh hak superuser. Bila role Anda tidak berhak, pernyataan
+-- ini akan menggagalkan SELURUH skrip dan tidak ada satu tabel pun tercipta
+-- (gejala: PGRST205 "Could not find the table 'public.trips'"). Karena itu
+-- dibungkus EXCEPTION handler dan diletakkan setelah public.trips dibuat.
+-- ============================================================================
 
 -- ============================================================================
 -- 1. TABEL
 -- Urutan: induk lebih dulu. Tidak ada REFERENCES inline di bagian ini.
+-- public.trips sengaja dibuat PALING AWAL: tabel inilah yang paling sering
+-- hilang, dan tidak boleh bergantung pada pernyataan lain yang bisa gagal.
 -- ============================================================================
 
--- 1.1 vehicles ---------------------------------------------------------------
+-- 1.1 trips (fitur Catat Perjalanan) ----------------------------------------
+CREATE TABLE IF NOT EXISTS public.trips (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL DEFAULT auth.uid(),
+  vehicle_id UUID NOT NULL,
+  started_at DATE NOT NULL DEFAULT CURRENT_DATE,
+  origin TEXT NOT NULL CHECK (char_length(trim(origin)) > 0),
+  destination TEXT NOT NULL CHECK (char_length(trim(destination)) > 0),
+  distance_km NUMERIC(10, 1) NOT NULL CHECK (distance_km > 0),
+  odometer_start NUMERIC(10, 1) NULL CHECK (odometer_start IS NULL OR odometer_start >= 0),
+  odometer_end NUMERIC(10, 1) NULL CHECK (odometer_end IS NULL OR odometer_end >= 0),
+  notes TEXT DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS user_id UUID;
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS vehicle_id UUID;
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS started_at DATE DEFAULT CURRENT_DATE;
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS origin TEXT;
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS destination TEXT;
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS distance_km NUMERIC(10, 1) DEFAULT 0;
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS odometer_start NUMERIC(10, 1);
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS odometer_end NUMERIC(10, 1);
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT '';
+ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT now();
+ALTER TABLE public.trips ALTER COLUMN user_id SET DEFAULT auth.uid();
+
+-- Muat ulang cache PostgREST segera setelah trips ada, supaya tabel ini terlihat
+-- API bahkan bila pernyataan di bawahnya gagal.
+NOTIFY pgrst, 'reload schema';
+
+-- 0.1 Ekstensi pgcrypto (fail-soft) -----------------------------------------
+-- Dibuat setelah public.trips supaya kegagalan hak akses di sini tidak pernah
+-- membatalkan pembuatan tabel perjalanan.
+DO $$
+BEGIN
+  CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+EXCEPTION WHEN OTHERS THEN
+  RAISE NOTICE 'Ekstensi pgcrypto dilewati (%): gen_random_uuid() mungkin sudah tersedia bawaan.', SQLERRM;
+END $$;
+
+-- 1.2 vehicles ---------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.vehicles (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL DEFAULT auth.uid(),
@@ -70,7 +119,7 @@ ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFA
 ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT now();
 ALTER TABLE public.vehicles ALTER COLUMN user_id SET DEFAULT auth.uid();
 
--- 1.2 fuel_logs --------------------------------------------------------------
+-- 1.3 fuel_logs --------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.fuel_logs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL DEFAULT auth.uid(),
@@ -101,7 +150,7 @@ ALTER TABLE public.fuel_logs ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT '';
 ALTER TABLE public.fuel_logs ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT now();
 ALTER TABLE public.fuel_logs ALTER COLUMN user_id SET DEFAULT auth.uid();
 
--- 1.3 maintenance_logs -------------------------------------------------------
+-- 1.4 maintenance_logs -------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.maintenance_logs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL DEFAULT auth.uid(),
@@ -129,33 +178,6 @@ ALTER TABLE public.maintenance_logs ADD COLUMN IF NOT EXISTS next_due_km NUMERIC
 ALTER TABLE public.maintenance_logs ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT '';
 ALTER TABLE public.maintenance_logs ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT now();
 ALTER TABLE public.maintenance_logs ALTER COLUMN user_id SET DEFAULT auth.uid();
-
--- 1.4 trips (fitur Catat Perjalanan) ----------------------------------------
-CREATE TABLE IF NOT EXISTS public.trips (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id UUID NOT NULL DEFAULT auth.uid(),
-  vehicle_id UUID NOT NULL,
-  started_at DATE NOT NULL DEFAULT CURRENT_DATE,
-  origin TEXT NOT NULL CHECK (char_length(trim(origin)) > 0),
-  destination TEXT NOT NULL CHECK (char_length(trim(destination)) > 0),
-  distance_km NUMERIC(10, 1) NOT NULL CHECK (distance_km > 0),
-  odometer_start NUMERIC(10, 1) NULL CHECK (odometer_start IS NULL OR odometer_start >= 0),
-  odometer_end NUMERIC(10, 1) NULL CHECK (odometer_end IS NULL OR odometer_end >= 0),
-  notes TEXT DEFAULT '',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS user_id UUID;
-ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS vehicle_id UUID;
-ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS started_at DATE DEFAULT CURRENT_DATE;
-ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS origin TEXT;
-ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS destination TEXT;
-ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS distance_km NUMERIC(10, 1) DEFAULT 0;
-ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS odometer_start NUMERIC(10, 1);
-ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS odometer_end NUMERIC(10, 1);
-ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT '';
-ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT now();
-ALTER TABLE public.trips ALTER COLUMN user_id SET DEFAULT auth.uid();
 
 -- 1.5 vehicle_component_rules ------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.vehicle_component_rules (
@@ -736,3 +758,21 @@ WHERE t.table_schema = 'public'
     'vehicle_component_rules', 'fuel_prices', 'reminder_dispatch_log'
   )
 ORDER BY t.table_name;
+
+-- 11.1 Gagal keras bila trips tetap tidak ada -------------------------------
+-- Tanpa blok ini, skrip bisa "sukses" dengan pesan NOTICE saja sementara
+-- public.trips tidak pernah tercipta, dan aplikasi terus menjawab PGRST205.
+DO $$
+BEGIN
+  IF to_regclass('public.trips') IS NULL THEN
+    RAISE EXCEPTION
+      'public.trips tidak ada setelah skrip dijalankan. Periksa pesan error di atas; jalankan ulang file ini di proyek Supabase yang sama dengan aplikasi.';
+  END IF;
+
+  RAISE NOTICE 'Verifikasi OK: public.trips ada dengan % kolom.',
+    (SELECT count(*) FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'trips');
+END $$;
+
+-- 11.2 Muat ulang cache sekali lagi setelah verifikasi ----------------------
+NOTIFY pgrst, 'reload schema';
