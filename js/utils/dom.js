@@ -274,6 +274,30 @@ export function isRecoveryUrl(hash = "", search = "") {
 }
 
 /**
+ * Builds the absolute URL of the password form for a recovery link.
+ *
+ * Supabase ignores a `redirect_to` that is not allowlisted and falls back to the
+ * project's Site URL, so the link can land on a different deployment. When a
+ * canonical origin is configured, the recovery session is forwarded there so the
+ * password is changed on the domain the user actually uses.
+ *
+ * @param {string} currentOrigin e.g. `https://geartrack-bike-logbook-chibateam.vercel.app`
+ * @param {string} canonicalOrigin configured origin, may be empty
+ * @param {string} [loginPath="./login.html"]
+ * @returns {string} absolute URL, or "" when the current origin is already canonical
+ */
+export function resolveRecoveryRedirect(currentOrigin, canonicalOrigin, loginPath = "./login.html") {
+  const target = String(canonicalOrigin || "").trim().replace(/\/+$/, "");
+  if (!target) return "";
+
+  const current = String(currentOrigin || "").trim().replace(/\/+$/, "");
+  if (!current || current.toLowerCase() === target.toLowerCase()) return "";
+
+  const path = String(loginPath || "./login.html").replace(/^\.?\//, "");
+  return `${target}/${path}#type=recovery`;
+}
+
+/**
  * Resolves the initial active vehicle ID from localStorage (falling back to the first vehicle).
  *
  * @param {import("../types.js").Vehicle[]} vehicles

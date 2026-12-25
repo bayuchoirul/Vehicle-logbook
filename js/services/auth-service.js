@@ -1,6 +1,24 @@
-import { isRecoveryUrl } from "../utils/dom.js";
+import { isRecoveryUrl, resolveRecoveryRedirect } from "../utils/dom.js";
 import { normalizeAuthError } from "./auth-errors.js";
 import { getSupabaseClient } from "./supabase-client.js";
+
+/**
+ * Reads the configured canonical origin from `js/config.js` or `__APP_CONFIG__`.
+ *
+ * @returns {Promise<string>}
+ */
+async function getCanonicalOrigin() {
+  try {
+    const mod = await import("../config.js");
+    const cfg = /** @type {Record<string, any>} */ (mod?.SUPABASE_CONFIG || mod || {});
+    const value = String(cfg.appOrigin || cfg.APP_ORIGIN || "").trim();
+    if (value) return value;
+  } catch {
+    // config.js may not be generated yet
+  }
+  const globalCfg = /** @type {any} */ (globalThis).__APP_CONFIG__ || {};
+  return String(globalCfg.appOrigin || globalCfg.APP_ORIGIN || "").trim();
+}
 
 /**
  * Checks whether the authenticated Supabase user holds the 'admin' role
@@ -96,10 +114,28 @@ async function getSession() {
  * (`window.location.hash = ""`) and only later emits `PASSWORD_RECOVERY` from a
  * `setTimeout(..., 0)`, so neither the hash nor the event is reliable afterwards.
  *
+ * When `APP_ORIGIN` names a different origin, the recovery session is forwarded
+ * there together with its tokens, because `localStorage` is per-origin.
+ *
  * @param {string} [loginPath="./login.html"]
  */
 export async function requireAuth(loginPath = "./login.html") {
-  const isRecoveryFlow = isRecoveryUrl(window.location.hash, window.location.search);
+  // Capture the raw hash before the client is created: `_initialize()` clears it.
+  const rawHash = window.location.hash || "";
+  const isRecoveryFlow = isRecoveryUrl(rawHash, window.location.search);
+
+  if (isRecoveryFlow) {
+    const canonical = await getCanonicalOrigin();
+    const forward = resolveRecoveryRedirect(window.location.origin, canonical, loginPath);
+    if (forward) {
+      // localStorage is per-origin, so the recovery session must travel with the
+      // redirect: keep the original hash (access_token + refresh_token) and let
+      // the canonical origin's client pick it up via detectSessionInUrl.
+      const hash = rawHash.length > 1 ? rawHash : "#type=recovery";
+      window.location.replace(`${forward.split("#")[0]}${hash}`);
+      throw new Error("AUTH_REDIRECT");
+    }
+  }
 
   const supabase = await getSupabaseClient();
   const { data, error } = await supabase.auth.getSession();

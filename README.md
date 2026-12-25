@@ -234,7 +234,10 @@ Buat file `.env` di direktori utama (*root*) proyek dan isi kredensial proyek Su
 ```env
 SUPABASE_URL=https://your-project-id.supabase.co
 SUPABASE_ANON_KEY=your-public-anon-key
+APP_ORIGIN=https://your-app.vercel.app
 ```
+
+`APP_ORIGIN` bersifat opsional. Isi dengan origin kanonik aplikasi; tautan reset password yang mendarat di domain lain (mis. Site URL Supabase) akan dialihkan ke origin ini.
 
 Setelah itu, jalankan skrip generator konfigurasi untuk menghasilkan file `js/config.js`:
 ```bash
