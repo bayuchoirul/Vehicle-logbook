@@ -160,6 +160,11 @@ export function isPermissionError(error) {
 /**
  * Builds an actionable message for a permission failure on a table.
  *
+ * A missing GRANT and a missing RLS policy both surface as 403/42501 but need
+ * different fixes, so the message is chosen from the Postgres detail:
+ * "new row violates row-level security policy" means a policy is missing, while
+ * "permission denied for table" means the GRANT is missing.
+ *
  * @param {any} error
  * @param {string} table
  * @returns {string}
@@ -167,11 +172,21 @@ export function isPermissionError(error) {
 export function describePermissionError(error, table) {
   const code = String(error?.code || "").trim();
   const raw = String(error?.message || "").trim();
-  const parts = [
-    `Akses ke tabel public.${table} ditolak (403).`,
-    `Jalankan di Supabase SQL Editor: GRANT SELECT, INSERT, UPDATE, DELETE ON public.${table} TO authenticated; ` +
-      `lalu NOTIFY pgrst, 'reload schema';`
-  ];
+  const isRls = /row-level security policy/i.test(raw);
+
+  const parts = isRls
+    ? [
+        `Akses ke tabel public.${table} ditolak (403): policy RLS menolak penulisan ini.`,
+        `Jalankan database/fix-rls-owner-write.sql di Supabase SQL Editor, atau ` +
+          `CREATE POLICY "${table}_insert_own" ON public.${table} FOR INSERT TO authenticated ` +
+          `WITH CHECK (user_id = auth.uid()); lalu NOTIFY pgrst, 'reload schema';`
+      ]
+    : [
+        `Akses ke tabel public.${table} ditolak (403): role database belum diberi hak.`,
+        `Jalankan di Supabase SQL Editor: GRANT SELECT, INSERT, UPDATE, DELETE ON public.${table} ` +
+          `TO authenticated; lalu NOTIFY pgrst, 'reload schema';`
+      ];
+
   if (code) parts.push(`kode ${code}`);
   if (raw) parts.push(raw);
   return parts.join(" • ");

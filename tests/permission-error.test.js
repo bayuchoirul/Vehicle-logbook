@@ -26,6 +26,27 @@ test("ignores unrelated failures", () => {
   assert.equal(isPermissionError({}), false);
 });
 
+test("an RLS violation points at the policy migration, not at GRANT", () => {
+  const message = describePermissionError(
+    { code: "42501", message: 'new row violates row-level security policy for table "trips"' },
+    "trips"
+  );
+  assert.match(message, /policy RLS menolak/);
+  assert.match(message, /fix-rls-owner-write\.sql/);
+  assert.match(message, /trips_insert_own/);
+  assert.doesNotMatch(message, /GRANT SELECT, INSERT, UPDATE, DELETE/);
+});
+
+test("a missing grant still points at GRANT", () => {
+  const message = describePermissionError(
+    { code: "42501", message: "permission denied for table trips" },
+    "trips"
+  );
+  assert.match(message, /role database belum diberi hak/);
+  assert.match(message, /GRANT SELECT, INSERT, UPDATE, DELETE ON public\.trips TO authenticated/);
+  assert.doesNotMatch(message, /fix-rls-owner-write\.sql/);
+});
+
 test("the message names the table and the SQL to run", () => {
   const message = describePermissionError({ code: "42501", message: "permission denied for table trips" }, "trips");
   assert.match(message, /public\.trips/);
