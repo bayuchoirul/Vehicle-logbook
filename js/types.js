@@ -277,9 +277,10 @@
 /**
  * @typedef {Object} NearbyStationsState
  * @property {boolean} loading
- * @property {"idle" | "live" | "fallback"} mode
+ * @property {"idle" | "live" | "cached" | "fallback"} mode
  * @property {string} warningMessage
  * @property {NearbyStation[]} items
+ * @property {boolean} canRetry
  */
 
 /**

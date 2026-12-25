@@ -23,7 +23,7 @@ import {
   setInputValue,
   showToast
 } from "../utils/dom.js";
-import { parseNumericInput } from "../utils/metrics.js";
+import { validateNumericFields } from "./dashboard/dialogs/shared.js";
 import { handleBackupExport, handleBackupRestore } from "./logs/backup-panel.js";
 import { renderCalendar, renderViewModeToggle } from "./logs/calendar-view.js";
 import {
@@ -274,12 +274,20 @@ function bindLogsEvents() {
       guard: () => ensureAdminOrToast("mengedit"),
       onSubmit: async (formData) => {
         const id = String(formData.get("id") || "");
+
+        const check = validateNumericFields([
+          { id: "edit-fuel-odometer", label: "Odometer", allowZero: true, max: 2_000_000 },
+          { id: "edit-fuel-total", label: "Total biaya", max: 100_000_000 },
+          { id: "edit-fuel-price", label: "Harga per liter", max: 1_000_000 }
+        ]);
+        if (!check.ok) throw new Error(check.firstError);
+
         await updateFuelLog(id, {
           logged_at: String(formData.get("logged_at") || ""),
-          odometer_km: parseNumericInput(formData.get("odometer_km"), 0),
+          odometer_km: check.values["edit-fuel-odometer"],
           fuel_brand: String(formData.get("fuel_brand") || "Pertamax"),
-          price_per_liter: parseNumericInput(formData.get("price_per_liter"), 0),
-          total_cost: parseNumericInput(formData.get("total_cost"), 0),
+          price_per_liter: check.values["edit-fuel-price"],
+          total_cost: check.values["edit-fuel-total"],
           station_name: String(formData.get("station_name") || ""),
           is_full_tank: formData.get("is_full_tank") === "on"
         });
@@ -300,15 +308,23 @@ function bindLogsEvents() {
       guard: () => ensureAdminOrToast("mengedit"),
       onSubmit: async (formData) => {
         const id = String(formData.get("id") || "");
-        const nextDueKm = parseNumericInput(formData.get("next_due_km"), 0);
+
+        const check = validateNumericFields([
+          { id: "edit-maint-odometer", label: "Odometer", allowZero: true, max: 2_000_000 },
+          { id: "edit-maint-next-due", label: "Jatuh tempo km", allowZero: true, max: 2_000_000 },
+          { id: "edit-maint-cost", label: "Biaya servis", max: 100_000_000 }
+        ]);
+        if (!check.ok) throw new Error(check.firstError);
+
+        const nextDueKm = check.values["edit-maint-next-due"];
 
         await updateMaintenanceLog(id, {
           logged_at: String(formData.get("logged_at") || ""),
-          odometer_km: parseNumericInput(formData.get("odometer_km"), 0),
+          odometer_km: check.values["edit-maint-odometer"],
           category: String(formData.get("category") || "other"),
           title: String(formData.get("title") || ""),
           workshop_name: String(formData.get("workshop_name") || ""),
-          total_cost: parseNumericInput(formData.get("total_cost"), 0),
+          total_cost: check.values["edit-maint-cost"],
           next_due_km: nextDueKm > 0 ? nextDueKm : null
         });
 

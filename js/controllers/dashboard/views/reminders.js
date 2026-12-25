@@ -135,6 +135,8 @@ export function renderMaintenanceForecast({
         : "Catat minimal 2x odometer agar tanggal prediksi bisa dihitung";
   }
 
+  renderTopWearTile(serviceRows);
+
   const tcoContainer = qs("#tco-summary");
   if (tcoContainer) {
     /** @type {{ label: string, value: string, hint: string }[]} */
@@ -213,6 +215,45 @@ export function renderMaintenanceForecast({
       `;
     })
     .join("");
+}
+
+/**
+ * Renders the "highest wear" KPI tile from the rule rows.
+ *
+ * The dashboard highlights one component instead of repeating the whole list:
+ * the row with the largest `peakWearPct`, which is the component closest to its
+ * service limit. Rows without a wear figure are ignored so an unmeasured
+ * component never wins by default.
+ *
+ * @param {import("../../../types.js").RuleServiceReminder[]} serviceRows
+ * @returns {void}
+ */
+function renderTopWearTile(serviceRows) {
+  const valueEl = qs("#kpi-top-wear");
+  const metaEl = qs("#kpi-top-wear-meta");
+  if (!valueEl && !metaEl) return;
+
+  const ranked = (serviceRows || [])
+    .filter((row) => Number.isFinite(Number(row.peakWearPct)))
+    .sort((a, b) => Number(b.peakWearPct) - Number(a.peakWearPct));
+
+  const top = ranked[0];
+  if (!top) {
+    if (valueEl) valueEl.textContent = "—";
+    if (metaEl) metaEl.textContent = "Belum ada data komponen";
+    return;
+  }
+
+  const wear = Math.max(0, Math.round(Number(top.peakWearPct)));
+  if (valueEl) valueEl.textContent = `${wear}% aus`;
+
+  if (metaEl) {
+    const remaining =
+      top.remainingKm !== null && Number.isFinite(Number(top.remainingKm))
+        ? `${formatNumber(Number(top.remainingKm), 0)} km lagi`
+        : "sisa jarak belum diketahui";
+    metaEl.textContent = `${top.categoryName} • ${remaining}`;
+  }
 }
 
 /**

@@ -4,7 +4,8 @@ import { qs } from "../../../utils/dom.js";
 import {
   calculateLitersFromCost,
   formatLiters,
-  parseNumericInput
+  parseNumericInput,
+  validateNumericInput
 } from "../../../utils/metrics.js";
 
 /**
@@ -12,6 +13,82 @@ import {
  *
  * @module controllers/dashboard/dialogs/shared
  */
+
+const FIELD_ERROR_ATTR = "data-field-error";
+
+/**
+ * Shows or clears an inline validation message next to a form field.
+ *
+ * The message element is created on demand and inserted right after the input's
+ * closest wrapper, so no per-field markup is needed in the HTML and the message
+ * sits directly under the field the user must fix.
+ *
+ * @param {string} inputId
+ * @param {string} [message] empty or omitted clears the message
+ * @returns {void}
+ */
+export function setFieldError(inputId, message = "") {
+  const input = /** @type {HTMLInputElement | null} */ (qs(`#${inputId}`));
+  if (!input) return;
+
+  const anchor = input.closest("div") || input;
+  let el = anchor.parentElement?.querySelector(`[${FIELD_ERROR_ATTR}="${inputId}"]`);
+
+  if (!message) {
+    input.removeAttribute("aria-invalid");
+    input.classList.remove("border-rose-400", "focus:border-rose-500");
+    if (el) el.remove();
+    return;
+  }
+
+  input.setAttribute("aria-invalid", "true");
+  input.classList.add("border-rose-400", "focus:border-rose-500");
+
+  if (!el) {
+    el = document.createElement("p");
+    el.setAttribute(FIELD_ERROR_ATTR, inputId);
+    el.className = "mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400";
+    anchor.after(el);
+  }
+  el.textContent = message;
+}
+
+/**
+ * Clears every inline validation message inside a form.
+ *
+ * @param {HTMLFormElement | null} form
+ * @returns {void}
+ */
+export function clearFieldErrors(form) {
+  if (!form) return;
+  for (const el of form.querySelectorAll(`[${FIELD_ERROR_ATTR}]`)) {
+    const id = el.getAttribute(FIELD_ERROR_ATTR) || "";
+    if (id) setFieldError(id, "");
+    else el.remove();
+  }
+}
+
+/**
+ * Validates several numeric fields at once and renders each message inline.
+ *
+ * @param {Array<{ id: string, label: string, min?: number, allowZero?: boolean, max?: number }>} specs
+ * @returns {{ ok: boolean, values: Record<string, number>, firstError: string }}
+ */
+export function validateNumericFields(specs) {
+  /** @type {Record<string, number>} */
+  const values = {};
+  let firstError = "";
+
+  for (const spec of specs) {
+    const input = /** @type {HTMLInputElement | null} */ (qs(`#${spec.id}`));
+    const result = validateNumericInput(input?.value, spec);
+    setFieldError(spec.id, result.error);
+    values[spec.id] = result.value;
+    if (!result.ok && !firstError) firstError = result.error;
+  }
+
+  return { ok: !firstError, values, firstError };
+}
 
 /**
  * @typedef {Object} DashboardDialogContext

@@ -1,6 +1,9 @@
 import { isRecoveryUrl, resolveRecoveryRedirect } from "../utils/dom.js";
 import { normalizeAuthError } from "./auth-errors.js";
+import { resolveAuthRedirect } from "./auth-redirect.js";
 import { getSupabaseClient } from "./supabase-client.js";
+
+export { resolveAuthRedirect };
 
 /**
  * Reads the configured canonical origin from `js/config.js` or `__APP_CONFIG__`.
@@ -53,7 +56,7 @@ export async function signInWithPassword(email, password) {
  */
 export async function signUpWithEmail(email, password) {
   const supabase = await getSupabaseClient();
-  const redirectTo = `${window.location.origin}/login.html`;
+  const redirectTo = resolveAuthRedirect();
   const { data, error } = await supabase.auth.signUp({
     email: String(email || "").trim(),
     password: String(password || ""),
@@ -68,7 +71,7 @@ export async function signUpWithEmail(email, password) {
  */
 export async function sendPasswordResetEmail(email) {
   const supabase = await getSupabaseClient();
-  const redirectTo = `${window.location.origin}/login.html`;
+  const redirectTo = resolveAuthRedirect();
   const { error } = await supabase.auth.resetPasswordForEmail(String(email || "").trim(), {
     redirectTo
   });

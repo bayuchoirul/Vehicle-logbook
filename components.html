@@ -21,7 +21,7 @@
   <link rel="stylesheet" href="./css/output.css" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 </head>
-<body class="min-h-full overflow-x-clip bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
+<body class="mobile-tabbar-spacer min-h-full overflow-x-clip bg-slate-50 text-slate-900 antialiased lg:pb-0 dark:bg-slate-950 dark:text-slate-100">
   <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
     <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
       <div class="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
@@ -240,6 +240,43 @@
       </section>
     </div>
   </main>
+
+  <!-- Mobile tab bar: primary navigation within thumb reach -->
+  <nav
+    class="mobile-tabbar fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95"
+    aria-label="Navigasi utama"
+  >
+    <div class="mx-auto grid max-w-md grid-cols-3">
+      <a
+        href="./index.html"
+        class="flex min-h-[44px] flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-semibold text-slate-500 dark:text-slate-400"
+      >
+        <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path d="M10 2.5l7 6v8a1 1 0 01-1 1h-4v-5H8v5H4a1 1 0 01-1-1v-8l7-6z" />
+        </svg>
+        Dashboard
+      </a>
+      <a
+        href="./logs.html"
+        class="flex min-h-[44px] flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-semibold text-slate-500 dark:text-slate-400"
+      >
+        <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path d="M5 3a1 1 0 011-1h8a1 1 0 011 1v15l-5-3-5 3V3z" />
+        </svg>
+        Riwayat
+      </a>
+      <a
+        href="./components.html"
+        aria-current="page"
+        class="flex min-h-[44px] flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-bold text-sky-600 dark:text-sky-400"
+      >
+        <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path d="M10 2l2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.4L5.5 15.7l.9-5L2.8 7.2l5-.7L10 2z" />
+        </svg>
+        Komponen
+      </a>
+    </div>
+  </nav>
 
   <script type="module" src="./js/controllers/components-controller.js"></script>
 </body>

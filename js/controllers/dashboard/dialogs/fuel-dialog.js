@@ -11,7 +11,12 @@ import {
 } from "../../../utils/dom.js";
 import { parseNumericInput, summarizeVehicleTelemetry } from "../../../utils/metrics.js";
 import { renderFuelSelectOptions } from "../views/form-options.js";
-import { resolveDefaultFuelOption, saveOrQueue, updateFuelLitersPreview } from "./shared.js";
+import {
+  resolveDefaultFuelOption,
+  saveOrQueue,
+  updateFuelLitersPreview,
+  validateNumericFields
+} from "./shared.js";
 
 /**
  * Fuel fill-up dialog.
@@ -97,12 +102,20 @@ export function registerFuelDialog(
       guard: ensureAdminOrToast,
       onSubmit: async (formData, form) => {
         const loggedAt = String(formData.get("logged_at") || "");
+
+        const check = validateNumericFields([
+          { id: "fuel-odometer", label: "Odometer", allowZero: true, max: 2_000_000 },
+          { id: "fuel-total", label: "Total biaya", max: 100_000_000 },
+          { id: "fuel-price", label: "Harga per liter", max: 1_000_000 }
+        ]);
+        if (!check.ok) throw new Error(check.firstError);
+
         const payload = {
           vehicle_id: state.activeVehicleId,
           logged_at: loggedAt,
-          odometer_km: parseNumericInput(formData.get("odometer_km"), 0),
-          total_cost: parseNumericInput(formData.get("total_cost"), 0),
-          price_per_liter: parseNumericInput(formData.get("price_per_liter"), 0),
+          odometer_km: check.values["fuel-odometer"],
+          total_cost: check.values["fuel-total"],
+          price_per_liter: check.values["fuel-price"],
           fuel_brand: String(formData.get("fuel_brand") || "Pertamax"),
           station_name: String(formData.get("station_name") || ""),
           is_full_tank: formData.get("is_full_tank") === "on",
