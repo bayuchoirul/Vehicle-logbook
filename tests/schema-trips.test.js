@@ -68,9 +68,9 @@ function unguardedReferences(sql, table) {
   return offenders;
 }
 
-test("database directory contains the schema plus the RLS owner-write migration", () => {
+test("database directory contains the schema, the RLS migration and the diagnostic", () => {
   const sqlFiles = findSqlFiles(new URL("../database/", import.meta.url));
-  assert.deepEqual(sqlFiles, ["fix-rls-owner-write.sql", "schema.sql"]);
+  assert.deepEqual(sqlFiles, ["diagnose-rls.sql", "fix-rls-owner-write.sql", "schema.sql"]);
 });
 
 test("schema.sql creates every table the app queries", () => {
