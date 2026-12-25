@@ -68,9 +68,9 @@ function unguardedReferences(sql, table) {
   return offenders;
 }
 
-test("database directory contains only the single schema.sql file", () => {
+test("database directory contains the schema plus the RLS owner-write migration", () => {
   const sqlFiles = findSqlFiles(new URL("../database/", import.meta.url));
-  assert.deepEqual(sqlFiles, ["schema.sql"]);
+  assert.deepEqual(sqlFiles, ["fix-rls-owner-write.sql", "schema.sql"]);
 });
 
 test("schema.sql creates every table the app queries", () => {
@@ -120,6 +120,9 @@ test("schema.sql enables row level security on trips", () => {
 test("schema.sql defines the trips read and admin-write policies", () => {
   assert.match(schema, /CREATE POLICY "trips_select_policy" ON public\.trips/);
   assert.match(schema, /CREATE POLICY "trips_admin_write_policy" ON public\.trips/);
+  assert.match(schema, /CREATE POLICY "trips_insert_own" ON public\.trips/);
+  assert.match(schema, /CREATE POLICY "trips_update_own" ON public\.trips/);
+  assert.match(schema, /CREATE POLICY "trips_delete_own" ON public\.trips/);
 });
 
 test("schema.sql declares no inline FK to public.vehicles", () => {
