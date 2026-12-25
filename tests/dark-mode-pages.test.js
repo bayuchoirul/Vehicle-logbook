@@ -81,7 +81,7 @@ test("every form control on the secondary pages has a dark variant", () => {
 
 test("the log list rows and admin actions carry dark variants", () => {
   const source = readFileSync(
-    new URL("../js/controllers/logs-controller.js", import.meta.url),
+    new URL("../js/controllers/logs/rows.js", import.meta.url),
     "utf8"
   );
 

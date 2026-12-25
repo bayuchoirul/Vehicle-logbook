@@ -6,8 +6,7 @@ import {
   listMaintenanceLogs,
   listTrips,
   listVehicleComponentRules,
-  listVehicles,
-  updateVehicle
+  listVehicles
 } from "../services/vehicle-service.js";
 import { getVehicleMotorType, inferMotorType } from "../utils/component-rules.js";
 import { ensureAdmin } from "../utils/admin-guard.js";
@@ -25,11 +24,7 @@ import {
   saveActiveVehicleId,
   showToast
 } from "../utils/dom.js";
-import {
-  formatLiters,
-  resolveDefaultReportMonth,
-  summarizeTaxReminders
-} from "../utils/metrics.js";
+import { formatLiters, resolveDefaultReportMonth } from "../utils/metrics.js";
 import { resolveOilRuleId } from "../utils/oil-reminder.js";
 import { registerDashboardModals, updateFuelLitersPreview } from "./dashboard/modals.js";
 import { renderFuelConsumptionSection } from "./dashboard/fuel-consumption.js";
@@ -47,6 +42,8 @@ import {
   renderDashboardView,
   updateMaintIntervalHint
 } from "./dashboard/renderers.js";
+import { syncVehicleTaxDatesFromLogs } from "./dashboard/tax-sync.js";
+import { applyUrlIntent } from "./dashboard/url-intent.js";
 
 /**
  * Dashboard composition root: owns shared state, loads vehicle data and wires
@@ -158,35 +155,6 @@ function renderDashboard() {
   });
 }
 
-async function syncVehicleTaxDatesFromLogs() {
-  if (!state.isAdmin) return;
-  const vehicle = getActiveVehicle();
-  if (!vehicle) return;
-
-  const taxItems = summarizeTaxReminders(vehicle, getLocalTodayIso(), state.maintenanceLogs);
-  /** @type {Partial<import("../types.js").Vehicle>} */
-  const updates = {};
-
-  for (const item of taxItems) {
-    if (!item.needsProfileSync) continue;
-    if (item.kind === "tax" && vehicle.tax_due_date !== item.dueDate) {
-      updates.tax_due_date = item.dueDate;
-    }
-    if (item.kind === "plate" && vehicle.plate_due_date !== item.dueDate) {
-      updates.plate_due_date = item.dueDate;
-    }
-  }
-
-  if (Object.keys(updates).length > 0) {
-    try {
-      const updated = await updateVehicle(vehicle.id, updates);
-      state.vehicles = state.vehicles.map((v) => (v.id === vehicle.id ? { ...v, ...updated } : v));
-    } catch {
-      // Tetap lanjutkan render jika update latar belakang gagal
-    }
-  }
-}
-
 /**
  * @param {{ loggedAt?: string }} [meta]
  */
@@ -222,7 +190,14 @@ async function loadActiveVehicleData({ loggedAt } = {}) {
       ? loggedAt.slice(0, 7)
       : resolveDefaultReportMonth(state.fuelLogs, state.maintenanceLogs);
 
-  await syncVehicleTaxDatesFromLogs();
+  await syncVehicleTaxDatesFromLogs({
+    isAdmin: state.isAdmin,
+    vehicle: getActiveVehicle(),
+    maintenanceLogs: state.maintenanceLogs,
+    onUpdated: (updated) => {
+      state.vehicles = state.vehicles.map((v) => (v.id === updated.id ? updated : v));
+    }
+  });
   renderDashboard();
   renderMonthlyReport({
     vehicle: getActiveVehicle(),
@@ -407,37 +382,6 @@ function bindDashboardEvents() {
   bindNotificationButton({ onEnabled: renderDashboard });
 }
 
-/**
- * Opens a dialog requested by a deep link from the log calendar
- * (`?add=fuel|maint&date=YYYY-MM-DD&rule=<id>` or `?pay=tax|plate`).
- */
-function applyUrlIntent() {
-  const params = new URLSearchParams(window.location.search);
-  const add = params.get("add");
-  const pay = params.get("pay");
-  if (!add && !pay) return;
-
-  const date = params.get("date") || "";
-  const rule = params.get("rule") || "";
-  window.history.replaceState(null, "", window.location.pathname);
-
-  if (!dashboardDialogs) return;
-
-  if (add === "fuel") {
-    dashboardDialogs.openFuelModal({ date });
-    return;
-  }
-
-  if (add === "maint") {
-    dashboardDialogs.openMaintModalWithRule(rule || undefined, { date });
-    return;
-  }
-
-  if (pay === "tax" || pay === "plate") {
-    dashboardDialogs.openPayTaxModal(pay);
-  }
-}
-
 async function initDashboard() {
   const authError = consumeUrlAuthError();
   if (authError) {
@@ -478,7 +422,7 @@ async function initDashboard() {
     renderVehicleSelector();
     await loadActiveVehicleData();
     await offlineSync.sync({ silent: true });
-    applyUrlIntent();
+    applyUrlIntent(dashboardDialogs);
   } catch (err) {
     if (err instanceof Error && err.message === "AUTH_REDIRECT") return;
     showToast(err instanceof Error ? err.message : "Gagal memuat dashboard.", "error");
