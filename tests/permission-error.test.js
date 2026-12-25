@@ -37,6 +37,25 @@ test("an RLS violation points at the policy migration, not at GRANT", () => {
   assert.doesNotMatch(message, /GRANT SELECT, INSERT, UPDATE, DELETE/);
 });
 
+test("an RLS violation names the project so the wrong SQL editor is obvious", () => {
+  const message = describePermissionError(
+    { code: "42501", message: 'new row violates row-level security policy for table "trips"' },
+    "trips",
+    "kfwnxkglccrktwgnzzyj"
+  );
+  assert.match(message, /project kfwnxkglccrktwgnzzyj/);
+  assert.match(message, /SQL Editor project kfwnxkglccrktwgnzzyj/);
+});
+
+test("no project ref means no project ref is named", () => {
+  const message = describePermissionError(
+    { code: "42501", message: 'new row violates row-level security policy for table "trips"' },
+    "trips"
+  );
+  assert.doesNotMatch(message, /project [a-z0-9]{20}/);
+  assert.doesNotMatch(message, /di project /);
+});
+
 test("a missing grant still points at GRANT", () => {
   const message = describePermissionError(
     { code: "42501", message: "permission denied for table trips" },

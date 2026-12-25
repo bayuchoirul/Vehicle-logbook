@@ -8,6 +8,7 @@ import {
 import {
   describePermissionError,
   getAuthenticatedUserId,
+  getProjectRef,
   isPermissionError,
   isSchemaCacheError,
   sanitizeOptionalText,
@@ -53,7 +54,9 @@ async function runTripQuery(run) {
   } catch (error) {
     const cause = /** @type {any} */ (error)?.cause ?? error;
     if (isPermissionError(cause)) {
-      const enriched = new Error(describePermissionError(cause, "trips"));
+      const enriched = new Error(
+        describePermissionError(cause, "trips", await getProjectRef())
+      );
       /** @type {any} */ (enriched).code = /** @type {any} */ (cause).code;
       /** @type {any} */ (enriched).cause = cause;
       throw enriched;

@@ -158,6 +158,24 @@ export function isPermissionError(error) {
 }
 
 /**
+ * Reads the Supabase project ref from the generated config, so error messages can
+ * name the project the app is actually talking to.
+ *
+ * @returns {Promise<string>}
+ */
+export async function getProjectRef() {
+  try {
+    const mod = await import("../../config.js");
+    const cfg = /** @type {Record<string, any>} */ (mod?.SUPABASE_CONFIG || mod || {});
+    const url = String(cfg.url || cfg.SUPABASE_URL || "");
+    const match = url.match(/^https?:\/\/([a-z0-9]+)\.supabase\.co/i);
+    return match ? match[1] : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
  * Builds an actionable message for a permission failure on a table.
  *
  * A missing GRANT and a missing RLS policy both surface as 403/42501 but need
@@ -165,24 +183,34 @@ export function isPermissionError(error) {
  * "new row violates row-level security policy" means a policy is missing, while
  * "permission denied for table" means the GRANT is missing.
  *
+ * The project ref is included because a policy created in a different Supabase
+ * project looks identical in the SQL editor but has no effect here.
+ *
  * @param {any} error
  * @param {string} table
+ * @param {string} [projectRef]
  * @returns {string}
  */
-export function describePermissionError(error, table) {
+export function describePermissionError(error, table, projectRef = "") {
   const code = String(error?.code || "").trim();
   const raw = String(error?.message || "").trim();
   const isRls = /row-level security policy/i.test(raw);
+  const project = projectRef ? ` di project ${projectRef}` : "";
 
   const parts = isRls
     ? [
-        `Akses ke tabel public.${table} ditolak (403): policy RLS menolak penulisan ini.`,
-        `Jalankan database/fix-rls-owner-write.sql di Supabase SQL Editor, atau ` +
-          `CREATE POLICY "${table}_insert_own" ON public.${table} FOR INSERT TO authenticated ` +
-          `WITH CHECK (user_id = auth.uid()); lalu NOTIFY pgrst, 'reload schema';`
+        `Akses ke tabel public.${table} ditolak (403): policy RLS menolak penulisan ini${project}.`,
+        projectRef
+          ? `Jalankan database/fix-rls-owner-write.sql di SQL Editor project ${projectRef} ` +
+            `(bukan project lain), atau ` +
+            `CREATE POLICY "${table}_insert_own" ON public.${table} FOR INSERT TO authenticated ` +
+            `WITH CHECK (user_id = auth.uid()); lalu NOTIFY pgrst, 'reload schema';`
+          : `Jalankan database/fix-rls-owner-write.sql, atau ` +
+            `CREATE POLICY "${table}_insert_own" ON public.${table} FOR INSERT TO authenticated ` +
+            `WITH CHECK (user_id = auth.uid()); lalu NOTIFY pgrst, 'reload schema';`
       ]
     : [
-        `Akses ke tabel public.${table} ditolak (403): role database belum diberi hak.`,
+        `Akses ke tabel public.${table} ditolak (403): role database belum diberi hak${project}.`,
         `Jalankan di Supabase SQL Editor: GRANT SELECT, INSERT, UPDATE, DELETE ON public.${table} ` +
           `TO authenticated; lalu NOTIFY pgrst, 'reload schema';`
       ];
