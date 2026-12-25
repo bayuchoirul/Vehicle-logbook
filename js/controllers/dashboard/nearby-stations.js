@@ -30,7 +30,7 @@ const STATION_BRAND_BADGE = {
  */
 export function createNearbyStationsController({ getFuelLogs, isAdmin, onQuickFill }) {
   /** @type {import("../../types.js").NearbyStationsState} */
-  let nearbyState = { loading: false, mode: "idle", warningMessage: "", items: [] };
+  let nearbyState = { loading: false, mode: "idle", warningMessage: "", items: [], canRetry: false };
 
   const render = () => {
     const bodyEl = qs("#nearby-stations-body");
@@ -47,6 +47,8 @@ export function createNearbyStationsController({ getFuelLogs, isAdmin, onQuickFi
         subtitleEl.textContent = "Mengambil koordinat GPS & mencari SPBU radius 3 km...";
       } else if (mode === "live") {
         subtitleEl.textContent = `Menampilkan ${stations.length} SPBU terdekat dalam radius 3 km dari posisi GPS Anda`;
+      } else if (mode === "cached") {
+        subtitleEl.textContent = `Menampilkan ${stations.length} SPBU dari cache sesi ini (radius 3 km)`;
       } else if (mode === "fallback") {
         subtitleEl.textContent = "Menampilkan riwayat SPBU lokal dari catatan pengisian Anda";
       } else {
@@ -80,8 +82,18 @@ export function createNearbyStationsController({ getFuelLogs, isAdmin, onQuickFi
         )}</div>`
       : "";
 
+    const retryHtml = nearbyState.canRetry
+      ? `<button
+          type="button"
+          data-retry-nearby
+          class="mt-2 inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+        >
+          Coba lagi
+        </button>`
+      : "";
+
     if (!stations.length) {
-      bodyEl.innerHTML = `${warningHtml}<p class="text-sm text-slate-500">Belum ada daftar SPBU. Klik <strong>Cari SPBU Terdekat</strong> untuk mencari menggunakan GPS perangkat Anda.</p>`;
+      bodyEl.innerHTML = `${warningHtml}<p class="text-sm text-slate-500">Belum ada daftar SPBU. Klik <strong>Cari SPBU Terdekat</strong> untuk mencari menggunakan GPS perangkat Anda.</p>${retryHtml}`;
       return;
     }
 
@@ -150,15 +162,15 @@ export function createNearbyStationsController({ getFuelLogs, isAdmin, onQuickFi
       })
       .join("");
 
-    bodyEl.innerHTML = warningHtml + listHtml;
+    bodyEl.innerHTML = warningHtml + listHtml + retryHtml;
   };
 
   const reset = () => {
-    nearbyState = { loading: false, mode: "idle", warningMessage: "", items: [] };
+    nearbyState = { loading: false, mode: "idle", warningMessage: "", items: [], canRetry: false };
     render();
   };
 
-  const lookup = async () => {
+  const lookup = async ({ forceRefresh = false } = {}) => {
     if (nearbyState.loading) return;
 
     const btn = /** @type {HTMLButtonElement | null} */ (qs("#btn-find-nearby-stations"));
@@ -173,15 +185,19 @@ export function createNearbyStationsController({ getFuelLogs, isAdmin, onQuickFi
       const result = await findNearbyStations({
         fuelLogs: getFuelLogs(),
         radiusMeters: 3000,
-        limit: 5
+        limit: 5,
+        forceRefresh
       });
 
       nearbyState.mode = result.source;
       nearbyState.items = result.stations;
       nearbyState.warningMessage = result.warningMessage;
+      nearbyState.canRetry = Boolean(result.canRetry);
 
       if (result.source === "live") {
         showToast(`Ditemukan ${result.stations.length} SPBU terdekat.`, "success");
+      } else if (result.source === "cached") {
+        showToast("Menampilkan SPBU dari cache sesi ini.", "info");
       } else if (result.warningMessage) {
         showToast(result.warningMessage, "info");
       }
@@ -200,8 +216,14 @@ export function createNearbyStationsController({ getFuelLogs, isAdmin, onQuickFi
       await lookup();
     });
 
-    qs("#nearby-stations-body")?.addEventListener("click", (event) => {
+    qs("#nearby-stations-body")?.addEventListener("click", async (event) => {
       const target = /** @type {HTMLElement} */ (event.target);
+
+      if (target.closest("[data-retry-nearby]")) {
+        await lookup({ forceRefresh: true });
+        return;
+      }
+
       const btn = target.closest("[data-quick-fill-station]");
       if (!btn) return;
       const stationName = btn.getAttribute("data-quick-fill-station") || "";

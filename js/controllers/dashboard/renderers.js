@@ -47,25 +47,17 @@ const IDLE_DAYS_NOTICE_THRESHOLD = 14;
 /**
  * Renders the active-vehicle header that sits above the card grid.
  *
+ * Odometer and average km/L are intentionally not repeated here: they already
+ * have their own KPI tiles, and duplicating them pushed the action buttons below
+ * the fold on a 12 mini.
+ *
  * @param {import("../../types.js").Vehicle | null} vehicle
- * @param {import("../../types.js").VehicleTelemetrySummary} telemetry
  */
-function renderVehicleSummaryHeader(vehicle, telemetry) {
+function renderVehicleSummaryHeader(vehicle) {
   const nameEl = qs("#summary-vehicle-name");
   const metaEl = qs("#summary-vehicle-meta");
-  const odoEl = qs("#summary-odometer");
-  const avgEl = qs("#summary-avg-kmpl");
 
   if (nameEl) nameEl.textContent = vehicle?.name || "Belum ada kendaraan aktif";
-
-  if (odoEl) odoEl.textContent = `${formatNumber(telemetry.currentOdometer, 0)} km`;
-
-  if (avgEl) {
-    avgEl.textContent =
-      telemetry.avgKmPerLiter !== null
-        ? `${formatNumber(telemetry.avgKmPerLiter, 2)} km/L`
-        : "— km/L";
-  }
 
   if (!metaEl) return;
 
@@ -120,7 +112,7 @@ export function renderDashboardView({
     getLocalTodayIso()
   );
 
-  renderVehicleSummaryHeader(vehicle, telemetry);
+  renderVehicleSummaryHeader(vehicle);
 
   const elOdo = qs("#kpi-odometer");
   const elDist = qs("#kpi-distance");

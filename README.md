@@ -250,13 +250,26 @@ Supabase hanya menghormati `redirect_to` yang terdaftar. Jika origin aplikasi ti
 
 Buka **Supabase Dashboard → Authentication → URL Configuration**:
 
-1. **Site URL** — isi domain kanonik aplikasi, mis. `https://vehicle-logbook-chibateam.vercel.app`.
-2. **Redirect URLs** — tambahkan setiap origin yang dipakai, termasuk domain preview/Vercel lain:
-   - `https://vehicle-logbook-chibateam.vercel.app/**`
-   - `https://geartrack-bike-logbook-chibateam.vercel.app/**`
-   - `http://localhost:3000/**` (untuk pengembangan lokal)
+1. **Site URL** — isi domain kanonik aplikasi: `https://vehicle-logbook-chibateam.vercel.app`
+2. **Redirect URLs** — tambahkan satu per baris:
+
+```
+https://vehicle-logbook-chibateam.vercel.app/**
+https://vehicle-logbook-chibateam.vercel.app/login
+https://vehicle-logbook-chibateam.vercel.app/login.html
+https://vehicle-logbook-iota.vercel.app/**
+https://vehicle-logbook-iota.vercel.app/login
+https://geartrack-bike-logbook-chibateam.vercel.app/**
+https://vehicle-logbook-chibateam-*.vercel.app/**
+http://localhost:4173/**
+http://localhost:3000/**
+```
+
+Aplikasi mengirim `redirectTo` sebagai `${window.location.origin}/login` (lihat `js/services/auth-redirect.js`). Rute tanpa ekstensi dipakai karena `vercel.json` memakai `cleanUrls: true` dan me-rewrite `/login` ke `/login.html`; memakai `/login.html` akan menambah satu lompatan 308. Karena itu `/login` **dan** `/login.html` sama-sama didaftarkan.
 
 Tanpa langkah ini, tautan reset password dan konfirmasi email akan selalu dialihkan ke Site URL, bukan ke halaman asal permintaan.
+
+Verifikasi setelah disimpan: buka `https://vehicle-logbook-chibateam.vercel.app/login`, klik **Lupa kata sandi?**, kirim tautan, lalu periksa bahwa URL di email berawalan domain kanonik dan berakhir di `/login` (bukan domain GearTrack).
 
 ### 5. Compile Tailwind CSS
 Kompilasi `src/input.css` menjadi `css/output.css`:

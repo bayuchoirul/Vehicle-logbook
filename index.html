@@ -21,7 +21,7 @@
   <link rel="stylesheet" href="./css/output.css" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 </head>
-<body class="min-h-full overflow-x-clip bg-slate-50 pb-16 text-slate-900 antialiased lg:pb-0 dark:bg-slate-950 dark:text-slate-100">
+<body class="mobile-tabbar-spacer min-h-full overflow-x-clip bg-slate-50 text-slate-900 antialiased lg:pb-0 dark:bg-slate-950 dark:text-slate-100">
   <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
     <div class="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3.5 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
       <div class="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -199,21 +199,6 @@
           </div>
         </div>
 
-        <div class="relative mt-4 grid grid-cols-2 gap-2">
-          <div class="rounded-2xl bg-white/10 px-3 py-2 ring-1 ring-white/15 backdrop-blur-sm dark:bg-white/5">
-            <p class="text-[10px] font-semibold uppercase tracking-wide text-sky-100/70 dark:text-slate-400">
-              Odometer
-            </p>
-            <p id="summary-odometer" class="mt-0.5 text-sm font-bold tabular-nums break-words">—</p>
-          </div>
-          <div class="rounded-2xl bg-white/10 px-3 py-2 ring-1 ring-white/15 backdrop-blur-sm dark:bg-white/5">
-            <p class="text-[10px] font-semibold uppercase tracking-wide text-sky-100/70 dark:text-slate-400">
-              Rata-rata
-            </p>
-            <p id="summary-avg-kmpl" class="mt-0.5 text-sm font-bold tabular-nums break-words">—</p>
-          </div>
-        </div>
-
         <div class="relative mt-3 grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -250,7 +235,7 @@
       </section>
 
       <!-- Metric strip: four compact tiles, two per row on phones -->
-      <section class="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+      <section class="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-5">
         <div class="kpi-tile kpi-tile-odometer">
           <div class="flex items-center gap-1.5">
             <span class="icon-plate h-6 w-6 bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
@@ -324,6 +309,25 @@
           </p>
           <p class="mt-0.5 text-[10px] leading-snug text-slate-500 dark:text-slate-400 sm:text-[11px]">
             Dari kapasitas tangki &amp; km/L
+          </p>
+        </div>
+
+        <div class="kpi-tile kpi-tile-service">
+          <div class="flex items-center gap-1.5">
+            <span class="icon-plate h-6 w-6 bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path d="M10 2a8 8 0 100 16 8 8 0 000-16zm.75 4.25a.75.75 0 00-1.5 0v4c0 .2.08.39.22.53l2.5 2.5a.75.75 0 101.06-1.06l-2.28-2.28V6.25z" />
+              </svg>
+            </span>
+            <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Keausan Tertinggi
+            </p>
+          </div>
+          <p id="kpi-top-wear" class="mt-1.5 text-sm font-bold text-rose-700 tabular-nums break-words dark:text-rose-400 sm:text-base">
+            —
+          </p>
+          <p id="kpi-top-wear-meta" class="mt-0.5 text-[10px] leading-snug text-slate-500 tabular-nums break-words dark:text-slate-400 sm:text-[11px]">
+            Belum ada data komponen
           </p>
         </div>
       </section>
@@ -685,14 +689,14 @@
 
   <!-- Mobile tab bar: primary navigation within thumb reach -->
   <nav
-    class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95"
+    class="mobile-tabbar fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95"
     aria-label="Navigasi utama"
   >
     <div class="mx-auto grid max-w-md grid-cols-3">
       <a
         href="./index.html"
         aria-current="page"
-        class="flex flex-col items-center gap-0.5 py-2 text-[10px] font-bold text-sky-600 dark:text-sky-400"
+        class="flex min-h-[44px] flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-bold text-sky-600 dark:text-sky-400"
       >
         <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
           <path d="M10 2.5l7 6v8a1 1 0 01-1 1h-4v-5H8v5H4a1 1 0 01-1-1v-8l7-6z" />
@@ -701,7 +705,7 @@
       </a>
       <a
         href="./logs.html"
-        class="flex flex-col items-center gap-0.5 py-2 text-[10px] font-semibold text-slate-500 dark:text-slate-400"
+        class="flex min-h-[44px] flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-semibold text-slate-500 dark:text-slate-400"
       >
         <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
           <path d="M5 3a1 1 0 011-1h8a1 1 0 011 1v15l-5-3-5 3V3z" />
@@ -710,7 +714,7 @@
       </a>
       <a
         href="./components.html"
-        class="flex flex-col items-center gap-0.5 py-2 text-[10px] font-semibold text-slate-500 dark:text-slate-400"
+        class="flex min-h-[44px] flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-semibold text-slate-500 dark:text-slate-400"
       >
         <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
           <path d="M10 2l2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.4L5.5 15.7l.9-5L2.8 7.2l5-.7L10 2z" />
@@ -763,13 +767,13 @@
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium text-slate-700">Kapasitas Tangki (L)</label>
-            <input name="tank_capacity_liters" type="number" step="0.1" value="3.7" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm" />
+            <input name="tank_capacity_liters" type="number" step="0.1" inputmode="decimal" value="3.7" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm" />
           </div>
         </div>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label class="mb-1 block text-xs font-medium text-slate-700">Odometer Awal (km)</label>
-            <input name="initial_odometer_km" type="number" step="0.1" value="0" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm" />
+            <input name="initial_odometer_km" type="number" step="0.1" inputmode="numeric" value="0" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm" />
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium text-slate-700">Jatuh Tempo Pajak STNK</label>
@@ -830,7 +834,7 @@
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium text-slate-700">Kapasitas Tangki (L)</label>
-            <input id="edit-vehicle-tank" name="tank_capacity_liters" type="number" step="0.1" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm" />
+            <input id="edit-vehicle-tank" name="tank_capacity_liters" type="number" step="0.1" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm" / inputmode="decimal">
           </div>
         </div>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -840,13 +844,13 @@
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium text-slate-700">Odometer Awal (km)</label>
-            <input id="edit-vehicle-initial-odo" name="initial_odometer_km" type="number" step="0.1" min="0" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm" />
+            <input id="edit-vehicle-initial-odo" name="initial_odometer_km" type="number" step="0.1" min="0" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm" / inputmode="numeric">
           </div>
         </div>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label class="mb-1 block text-xs font-medium text-slate-700">Odometer Terkini (km)</label>
-            <input id="edit-vehicle-current-odo" name="current_odometer_km" type="number" step="0.1" min="0" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm" />
+            <input id="edit-vehicle-current-odo" name="current_odometer_km" type="number" step="0.1" min="0" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm" / inputmode="numeric">
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium text-slate-700">Jatuh Tempo Pajak STNK</label>
@@ -896,7 +900,7 @@
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Odometer (km) *</label>
-            <input id="fuel-odometer" name="odometer_km" type="number" step="0.1" required class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:text-sm" />
+            <input id="fuel-odometer" name="odometer_km" type="number" step="0.1" required class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:text-sm" / inputmode="numeric">
           </div>
         </div>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -906,7 +910,7 @@
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Harga / Liter (Rp) *</label>
-            <input id="fuel-price" name="price_per_liter" type="number" step="1" required class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:text-sm" />
+            <input id="fuel-price" name="price_per_liter" type="number" step="1" required class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:text-sm" / inputmode="decimal">
           </div>
         </div>
         <div>
@@ -916,7 +920,7 @@
               Volume: <strong id="fuel-liters-preview" class="text-slate-400 tabular-nums dark:text-slate-300">0,00 L</strong>
             </span>
           </div>
-          <input id="fuel-total" name="total_cost" type="number" step="1" required placeholder="35000" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:text-sm" />
+          <input id="fuel-total" name="total_cost" type="number" step="1" required placeholder="35000" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:text-sm" / inputmode="decimal">
           <div class="mt-1.5 grid grid-cols-4 gap-1.5 sm:flex sm:flex-wrap">
             <button type="button" data-fuel-preset="20000" class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 sm:py-1">20rb</button>
             <button type="button" data-fuel-preset="30000" class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 sm:py-1">30rb</button>
@@ -971,7 +975,7 @@
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Odometer (km) *</label>
-            <input id="maint-odometer" name="odometer_km" type="number" step="0.1" required class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:text-sm" />
+            <input id="maint-odometer" name="odometer_km" type="number" step="0.1" required class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:text-sm" / inputmode="numeric">
           </div>
         </div>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -989,7 +993,7 @@
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Biaya (Rp) *</label>
-            <input name="total_cost" type="number" step="1" required placeholder="65000" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 sm:text-sm" />
+            <input id="maint-total" name="total_cost" type="number" step="1" required placeholder="65000" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 sm:text-sm" / inputmode="decimal">
           </div>
         </div>
         <div>
@@ -1002,7 +1006,7 @@
         </div>
         <div>
           <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Target Servis Berikutnya (km)</label>
-          <input id="maint-next-due" name="next_due_km" type="number" step="1" placeholder="Opsional" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 sm:text-sm" />
+          <input id="maint-next-due" name="next_due_km" type="number" step="1" placeholder="Opsional" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 sm:text-sm" / inputmode="numeric">
           <div id="maint-interval-hint" class="mt-1.5 hidden flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
             <span id="maint-interval-label" class="break-words"></span>
             <button type="button" id="btn-apply-maint-interval" class="shrink-0 font-bold underline">Terapkan</button>
@@ -1051,7 +1055,7 @@
 
         <div>
           <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Jarak (km) *</label>
-          <input id="trip-distance" name="distance_km" type="number" step="0.1" min="0" required placeholder="18.5" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:text-sm" />
+          <input id="trip-distance" name="distance_km" type="number" step="0.1" min="0" required placeholder="18.5" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:text-sm" / inputmode="decimal">
           <p id="trip-distance-hint" class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
             Isi odometer awal &amp; akhir untuk menghitung jarak otomatis.
           </p>
@@ -1060,11 +1064,11 @@
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Odometer Awal</label>
-            <input id="trip-odo-start" name="odometer_start" type="number" step="0.1" min="0" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:text-sm" />
+            <input id="trip-odo-start" name="odometer_start" type="number" step="0.1" min="0" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:text-sm" / inputmode="numeric">
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Odometer Akhir</label>
-            <input id="trip-odo-end" name="odometer_end" type="number" step="0.1" min="0" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:text-sm" />
+            <input id="trip-odo-end" name="odometer_end" type="number" step="0.1" min="0" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:text-sm" / inputmode="numeric">
           </div>
         </div>
 
@@ -1123,7 +1127,7 @@
         <div id="pay-tax-expense-fields" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label class="mb-1 block text-xs font-medium text-slate-700">Total Biaya Pajak (Rp)</label>
-            <input id="pay-tax-cost" name="total_cost" type="number" step="1" placeholder="235000" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm" />
+            <input id="pay-tax-cost" name="total_cost" type="number" step="1" placeholder="235000" class="w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base sm:text-sm" / inputmode="decimal">
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium text-slate-700">Kanal / Samsat</label>

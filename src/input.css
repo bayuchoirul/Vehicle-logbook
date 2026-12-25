@@ -122,4 +122,18 @@
   .icon-plate {
     @apply flex shrink-0 items-center justify-center rounded-xl;
   }
+
+  /*
+   * Bottom tab bar: keeps its content clear of the iOS home indicator and adds
+   * the safe-area inset to its own height, so the 44px touch targets stay
+   * tappable on a notched phone instead of sitting under the gesture bar.
+   */
+  .mobile-tabbar {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  /* Reserves the tab bar's height plus the inset so page content never hides. */
+  .mobile-tabbar-spacer {
+    padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+  }
 }

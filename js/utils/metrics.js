@@ -20,7 +20,8 @@ export {
   formatIDR,
   formatLiters,
   formatNumber,
-  parseNumericInput
+  parseNumericInput,
+  validateNumericInput
 } from "./format.js";
 export { calculateNextTaxDueDate, summarizeTaxReminders } from "./tax-reminders.js";
 export {

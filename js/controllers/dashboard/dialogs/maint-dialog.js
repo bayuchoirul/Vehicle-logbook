@@ -12,7 +12,7 @@ import {
 } from "../../../utils/dom.js";
 import { parseNumericInput, summarizeVehicleTelemetry } from "../../../utils/metrics.js";
 import { renderMaintCategoryOptions, updateMaintIntervalHint } from "../views/form-options.js";
-import { saveOrQueue } from "./shared.js";
+import { saveOrQueue, validateNumericFields } from "./shared.js";
 
 /**
  * Maintenance (workshop) dialog.
@@ -86,16 +86,23 @@ export function registerMaintDialog(
       fallbackError: "Gagal menyimpan catatan servis.",
       guard: ensureAdminOrToast,
       onSubmit: async (formData, form) => {
-        const nextDueKm = parseNumericInput(formData.get("next_due_km"), 0);
+        const check = validateNumericFields([
+          { id: "maint-odometer", label: "Odometer", allowZero: true, max: 2_000_000 },
+          { id: "maint-next-due", label: "Jatuh tempo km", allowZero: true, max: 2_000_000 },
+          { id: "maint-total", label: "Biaya servis", max: 100_000_000 }
+        ]);
+        if (!check.ok) throw new Error(check.firstError);
+
+        const nextDueKm = check.values["maint-next-due"];
         const loggedAt = String(formData.get("logged_at") || "");
         const payload = {
           vehicle_id: state.activeVehicleId,
           logged_at: loggedAt,
-          odometer_km: parseNumericInput(formData.get("odometer_km"), 0),
+          odometer_km: check.values["maint-odometer"],
           category: String(formData.get("category") || "other"),
           title: String(formData.get("title") || ""),
           workshop_name: String(formData.get("workshop_name") || ""),
-          total_cost: parseNumericInput(formData.get("total_cost"), 0),
+          total_cost: check.values["maint-total"],
           next_due_km: nextDueKm > 0 ? nextDueKm : null,
           notes: String(formData.get("notes") || "")
         };
