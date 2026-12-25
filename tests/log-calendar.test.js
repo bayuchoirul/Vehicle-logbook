@@ -24,6 +24,10 @@ const {
   shiftMonthKey
 } = await import("../js/components/log-calendar.js");
 
+const { KIND_STYLES, REMINDER_STYLES, renderCalendarLegend, resolveEntryStyle } = await import(
+  "../js/components/calendar/parts.js"
+);
+
 const TODAY = "2026-12-09";
 
 const fuelLogs = [
@@ -117,6 +121,97 @@ test("collectCalendarEntries fills shared defaults for every kind", () => {
     assert.equal(entry.whatsappUrl, "");
   }
   assert.equal(fuel.label, "3,10 L");
+});
+
+test("collectCalendarEntries includes trips on their start date", () => {
+  const trips = [
+    {
+      id: "t1",
+      vehicle_id: "v1",
+      started_at: "2026-12-04",
+      origin: "SPBU Krukut",
+      destination: "Rumah Andara",
+      distance_km: 94,
+      odometer_start: 53914,
+      odometer_end: 54008,
+      notes: null
+    }
+  ];
+
+  const entries = collectCalendarEntries({ fuelLogs, maintenanceLogs, trips, todayIso: TODAY });
+  const trip = entries.find((entry) => entry.kind === "trip");
+
+  assert.ok(trip, "trip entry is missing");
+  assert.equal(trip.id, "trip-t1");
+  assert.equal(trip.date, "2026-12-04");
+  assert.equal(trip.title, "SPBU Krukut → Rumah Andara");
+  assert.equal(trip.label, "94,0 km");
+  assert.equal(trip.cost, 0);
+  assert.equal(trip.reminder, false);
+  assert.equal(trip.trip.id, "t1");
+
+  // Sorted by date alongside fuel/service/payment entries.
+  assert.deepEqual(
+    entries.map((entry) => `${entry.kind}:${entry.date}`),
+    ["fuel:2026-12-03", "trip:2026-12-04", "service:2026-12-05", "payment:2026-12-06"]
+  );
+});
+
+test("collectCalendarEntries filters trips by category and search", () => {
+  const trips = [
+    {
+      id: "t1",
+      vehicle_id: "v1",
+      started_at: "2026-12-04",
+      origin: "SPBU Krukut",
+      destination: "Rumah Andara",
+      distance_km: 94,
+      notes: "lewat tol"
+    }
+  ];
+
+  const tripOnly = collectCalendarEntries({ trips, category: "trip", todayIso: TODAY });
+  assert.equal(tripOnly.length, 1);
+  assert.equal(tripOnly[0].kind, "trip");
+
+  const byOrigin = collectCalendarEntries({ trips, searchQuery: "krukut", todayIso: TODAY });
+  assert.equal(byOrigin.length, 1);
+
+  const byNotes = collectCalendarEntries({ trips, searchQuery: "tol", todayIso: TODAY });
+  assert.equal(byNotes.length, 1);
+
+  const noMatch = collectCalendarEntries({ trips, searchQuery: "tidak ada", todayIso: TODAY });
+  assert.equal(noMatch.length, 0);
+
+  // A fuel-only filter must not leak trips in.
+  const fuelOnly = collectCalendarEntries({ trips, category: "fuel", todayIso: TODAY });
+  assert.equal(fuelOnly.length, 0);
+});
+
+test("collectCalendarEntries skips trips without a start date", () => {
+  const entries = collectCalendarEntries({
+    trips: [{ id: "t1", vehicle_id: "v1", started_at: "", origin: "A", destination: "B", distance_km: 5 }],
+    todayIso: TODAY
+  });
+  assert.equal(entries.length, 0);
+});
+
+test("trip entries use their own calendar colour, not the service fallback", () => {
+  /** @param {Record<string, any>} entry */
+  const style = (entry) => resolveEntryStyle(/** @type {any} */ (entry));
+
+  assert.ok(KIND_STYLES.trip, "KIND_STYLES has no trip palette");
+  assert.notEqual(KIND_STYLES.trip.solid, KIND_STYLES.service.solid);
+  assert.equal(style({ kind: "trip", reminder: false }).solid, KIND_STYLES.trip.solid);
+  assert.equal(style({ kind: "fuel", reminder: false }).solid, KIND_STYLES.fuel.solid);
+  assert.equal(
+    style({ kind: "trip", reminder: true, tone: "amber" }).solid,
+    REMINDER_STYLES.amber.solid
+  );
+});
+
+test("the calendar legend lists trips", () => {
+  assert.match(renderCalendarLegend(true), /Perjalanan/);
 });
 
 test("collectCalendarEntries respects category, search and reminder toggle", () => {

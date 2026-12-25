@@ -10,7 +10,8 @@ import { formatIDR } from "../../utils/metrics.js";
 export const KIND_STYLES = {
   fuel: { solid: "bg-sky-600 text-white", dot: "bg-sky-600" },
   service: { solid: "bg-orange-500 text-white", dot: "bg-orange-500" },
-  payment: { solid: "bg-emerald-600 text-white", dot: "bg-emerald-600" }
+  payment: { solid: "bg-emerald-600 text-white", dot: "bg-emerald-600" },
+  trip: { solid: "bg-violet-600 text-white", dot: "bg-violet-600" }
 };
 
 export const REMINDER_STYLES = {
@@ -177,6 +178,9 @@ export function renderCalendarLegend(showReminders) {
         </span>
         <span class="inline-flex items-center gap-1.5">
           <span class="h-2 w-2 rounded-full bg-emerald-600"></span> Pembayaran Jasa / Pajak
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="h-2 w-2 rounded-full bg-violet-600"></span> Perjalanan
         </span>
         <span class="inline-flex items-center gap-1.5">
           <span class="h-2 w-2 rounded-full border-2 border-amber-500"></span> Jatuh Tempo

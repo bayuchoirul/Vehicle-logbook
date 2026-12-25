@@ -16,6 +16,7 @@ import {
 import { summarizeRuleServiceReminders } from "../../utils/service-reminders.js";
 import { buildFuelRow, buildMaintRow } from "./rows.js";
 import { state } from "./state.js";
+import { buildTripRow } from "./trips-view.js";
 
 /**
  * Calendar view mode toggle, reminder aggregation, and rendering for logs page.
@@ -173,6 +174,7 @@ export function renderCalendar() {
   const entries = collectCalendarEntries({
     fuelLogs: state.fuelLogs,
     maintenanceLogs: state.maintenanceLogs,
+    trips: state.trips,
     reminders: buildCalendarReminders(),
     searchQuery: state.searchQuery,
     category: "all",
@@ -187,6 +189,7 @@ export function renderCalendar() {
     showReminders: state.showReminders,
     entries,
     renderEntryRow: (entry) => {
+      if (entry.kind === "trip") return entry.trip ? buildTripRow(entry.trip) : "";
       if (!entry.log) return "";
       return entry.kind === "fuel" ? buildFuelRow(entry.log) : buildMaintRow(entry.log);
     },

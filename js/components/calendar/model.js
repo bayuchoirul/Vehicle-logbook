@@ -21,7 +21,7 @@ const PAYMENT_KEYWORDS = ["pajak", "stnk", "plat", "samsat", "perpanjang"];
  * @typedef {Object} CalendarEntry
  * @property {string} id
  * @property {string} date
- * @property {"fuel" | "service" | "payment" | "reminder"} kind
+ * @property {"fuel" | "service" | "payment" | "reminder" | "trip"} kind
  * @property {string} title
  * @property {string} label
  * @property {number} cost
@@ -31,6 +31,7 @@ const PAYMENT_KEYWORDS = ["pajak", "stnk", "plat", "samsat", "perpanjang"];
  * @property {string} actionRuleId
  * @property {string} whatsappUrl
  * @property {any} [log]
+ * @property {any} [trip]
  */
 
 /**
@@ -149,6 +150,7 @@ function reminderTone(date, todayIso) {
  * @param {{
  *   fuelLogs?: import("../../types.js").FuelLog[],
  *   maintenanceLogs?: import("../../types.js").MaintenanceLog[],
+ *   trips?: import("../../types.js").Trip[],
  *   reminders?: Array<{
  *     id: string,
  *     date: string,
@@ -159,7 +161,7 @@ function reminderTone(date, todayIso) {
  *     whatsappUrl?: string
  *   }>,
  *   searchQuery?: string,
- *   category?: "fuel" | "maintenance" | "all",
+ *   category?: "fuel" | "maintenance" | "trip" | "all",
  *   showReminders?: boolean,
  *   todayIso?: string
  * }} [params]
@@ -168,6 +170,7 @@ function reminderTone(date, todayIso) {
 export function collectCalendarEntries({
   fuelLogs = [],
   maintenanceLogs = [],
+  trips = [],
   reminders = [],
   searchQuery = "",
   category = "all",
@@ -229,6 +232,36 @@ export function collectCalendarEntries({
           label: payment ? "Pembayaran" : "Servis",
           cost: Number(log.total_cost) || 0,
           log
+        })
+      );
+    }
+  }
+
+  if (category === "trip" || category === "all") {
+    for (const trip of trips) {
+      const date = extractIsoDate(trip.started_at);
+      if (!date) continue;
+
+      const haystack = [
+        trip.origin,
+        trip.destination,
+        trip.notes,
+        date,
+        String(trip.distance_km ?? "")
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (query && !haystack.includes(query)) continue;
+
+      entries.push(
+        makeEntry({
+          id: `trip-${trip.id}`,
+          date,
+          kind: "trip",
+          title: `${trip.origin || "?"} → ${trip.destination || "?"}`,
+          label: `${formatNumber(trip.distance_km, 1)} km`,
+          cost: 0,
+          trip
         })
       );
     }
