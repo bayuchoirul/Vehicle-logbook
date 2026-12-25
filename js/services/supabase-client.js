@@ -4,6 +4,22 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 const GLOBAL_STATE_KEY = "__vehicleLogbookSupabaseState";
 
 /**
+ * Forces `credentials: "omit"` on cross-origin Supabase requests so preflight
+ * checks never fail against `Access-Control-Allow-Origin: *`. Sessions live in
+ * `localStorage` and authenticate via `apikey` + `Authorization: Bearer` headers.
+ *
+ * @param {RequestInfo | URL} input
+ * @param {RequestInit} [init]
+ * @returns {Promise<Response>}
+ */
+function supabaseFetch(input, init) {
+  if (input instanceof Request) {
+    return fetch(new Request(input, { ...init, credentials: "omit" }));
+  }
+  return fetch(input, { ...init, credentials: "omit" });
+}
+
+/**
  * Resolves the first non-empty string value from candidate config keys.
  *
  * @param {Record<string, any>[]} sources
@@ -72,6 +88,9 @@ export async function getSupabaseClient() {
     }
 
     holder.client = createClient(supabaseUrl, supabaseAnonKey, {
+      global: {
+        fetch: supabaseFetch
+      },
       auth: {
         persistSession: true,
         autoRefreshToken: true,
