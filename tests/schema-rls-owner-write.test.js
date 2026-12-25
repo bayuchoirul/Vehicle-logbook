@@ -52,3 +52,22 @@ test("the migration is idempotent and reloads the PostgREST cache", () => {
   }
   assert.match(migration, /NOTIFY pgrst, 'reload schema';/);
 });
+
+test("the trips-only fix is idempotent and verifies itself", () => {
+  const tripsFix = readFileSync(
+    new URL("../database/fix-trips-rls.sql", import.meta.url),
+    "utf8"
+  );
+  for (const action of ["insert", "update", "delete"]) {
+    assert.match(
+      tripsFix,
+      new RegExp(`DROP POLICY IF EXISTS "trips_${action}_own" ON public\\.trips;`)
+    );
+    assert.match(
+      tripsFix,
+      new RegExp(`CREATE POLICY "trips_${action}_own" ON public\\.trips`)
+    );
+  }
+  assert.match(tripsFix, /NOTIFY pgrst, 'reload schema';/);
+  assert.match(tripsFix, /FROM pg_policies/);
+});
