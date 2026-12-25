@@ -20,14 +20,16 @@ if __package__ in (None, ""):
     if _ROOT not in sys.path:
         sys.path.insert(0, _ROOT)
 
-from analytics.fuel_core.breakdowns import (  # noqa: E402
+from analytics.fuel_core.stats import (  # noqa: E402
     DISTRIBUTION_EDGES,
-    WEEKDAY_LABELS,
     _summarize_anomalies,
     _summarize_brands,
-    _summarize_comparison,
     _summarize_consistency,
     _summarize_distribution,
+)
+from analytics.fuel_core.trends import (  # noqa: E402
+    WEEKDAY_LABELS,
+    _summarize_comparison,
     _summarize_monthly,
     _summarize_price_trend,
     _summarize_weekday,

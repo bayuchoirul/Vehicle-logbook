@@ -1,6 +1,5 @@
 import { isAdminUser, requireAuth, signOut } from "../services/auth-service.js";
 import {
-  deleteTrip,
   listFuelLogs,
   listFuelPrices,
   listMaintenanceLogs,
@@ -8,7 +7,7 @@ import {
   listVehicleComponentRules,
   listVehicles
 } from "../services/vehicle-service.js";
-import { getVehicleMotorType, inferMotorType } from "../utils/component-rules.js";
+import { getVehicleMotorType } from "../utils/component-rules.js";
 import { ensureAdmin } from "../utils/admin-guard.js";
 import { bindCollapsibleActionGuards, initCollapsibleSections } from "../utils/collapsible.js";
 import { createVehiclePageState } from "../utils/page-state.js";
@@ -26,7 +25,8 @@ import {
 } from "../utils/dom.js";
 import { formatLiters, resolveDefaultReportMonth } from "../utils/metrics.js";
 import { resolveOilRuleId } from "../utils/oil-reminder.js";
-import { registerDashboardModals, updateFuelLitersPreview } from "./dashboard/modals.js";
+import { registerDashboardModals } from "./dashboard/modals.js";
+import { bindDashboardFormControls } from "./dashboard/form-bindings.js";
 import { renderFuelConsumptionSection } from "./dashboard/fuel-consumption.js";
 import {
   registerMonthlyReportControls,
@@ -37,11 +37,7 @@ import { bindNotificationButton } from "./dashboard/notifications.js";
 import { createOfflineSyncController } from "./dashboard/offline-sync.js";
 import { bindReceiptScanner } from "./dashboard/receipt-scan.js";
 import { notifyDashboardReminders } from "./dashboard/reminder-notifications.js";
-import {
-  bindTripTabs,
-  renderDashboardView,
-  updateMaintIntervalHint
-} from "./dashboard/renderers.js";
+import { renderDashboardView } from "./dashboard/renderers.js";
 import { syncVehicleTaxDatesFromLogs } from "./dashboard/tax-sync.js";
 import { applyUrlIntent } from "./dashboard/url-intent.js";
 
@@ -291,90 +287,9 @@ function bindDashboardEvents() {
     await loadActiveVehicleData();
   });
 
-  qs("#add-vehicle-name")?.addEventListener("input", (event) => {
-    const nameInput = /** @type {HTMLInputElement} */ (event.target);
-    const typeSelect = /** @type {HTMLSelectElement | null} */ (qs("#add-vehicle-type"));
-    if (typeSelect && nameInput.value.trim()) {
-      typeSelect.value = inferMotorType(nameInput.value, "", "");
-    }
-  });
-
-  qs("#fuel-brand")?.addEventListener("change", (event) => {
-    const select = /** @type {HTMLSelectElement} */ (event.target);
-    const chosen = select.options[select.selectedIndex];
-    const refPrice = Number(chosen?.dataset?.price || 0);
-    const priceInput = /** @type {HTMLInputElement | null} */ (qs("#fuel-price"));
-    if (priceInput && refPrice > 0) {
-      priceInput.value = String(refPrice);
-      updateFuelLitersPreview();
-    }
-  });
-
-  qs("#fuel-total")?.addEventListener("input", updateFuelLitersPreview);
-  qs("#fuel-price")?.addEventListener("input", updateFuelLitersPreview);
-
-  document.querySelectorAll("[data-fuel-preset]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const amount = btn.getAttribute("data-fuel-preset") || "";
-      const totalInput = /** @type {HTMLInputElement | null} */ (qs("#fuel-total"));
-      if (totalInput && amount) {
-        totalInput.value = amount;
-        updateFuelLitersPreview();
-      }
-    });
-  });
-
-  qs("#maint-category")?.addEventListener("change", (event) => {
-    const select = /** @type {HTMLSelectElement} */ (event.target);
-    const chosen = select.options[select.selectedIndex];
-    const ruleName = chosen?.dataset?.ruleName;
-    const titleInput = /** @type {HTMLInputElement | null} */ (
-      qs('#form-add-maint input[name="title"]')
-    );
-    if (titleInput && ruleName && !titleInput.value.trim()) {
-      titleInput.value = ruleName;
-    }
-    updateMaintIntervalHint();
-  });
-
-  qs("#maint-odometer")?.addEventListener("input", updateMaintIntervalHint);
-  qs("#maint-date")?.addEventListener("change", updateMaintIntervalHint);
-
-  // Trip history: delete a recorded journey straight from the Riwayat tab.
-  bindTripTabs();
-  qs("#trip-history")?.addEventListener("click", (event) => {
-    const target = /** @type {HTMLElement | null} */ (event.target);
-    const button = target?.closest?.("[data-trip-delete]");
-    if (!button) return;
-
-    const tripId = button.getAttribute("data-trip-delete");
-    if (!tripId) return;
-    if (!ensureAdminOrToast()) return;
-    if (!window.confirm("Hapus perjalanan ini? Tindakan tidak bisa dibatalkan.")) return;
-
-    void (async () => {
-      try {
-        await deleteTrip(tripId);
-        showToast("Perjalanan dihapus.", "success");
-        await loadActiveVehicleData();
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : "Gagal menghapus perjalanan.", "error");
-      }
-    })();
-  });
-
-  qs("#btn-apply-maint-interval")?.addEventListener("click", () => {
-    const hintBox = /** @type {HTMLElement | null} */ (qs("#maint-interval-hint"));
-    const nextDueInput = /** @type {HTMLInputElement | null} */ (qs("#maint-next-due"));
-    const suggested = hintBox?.dataset?.suggestedKm;
-    if (nextDueInput && suggested) {
-      nextDueInput.value = suggested;
-    }
-  });
-
-  qs("#pay-tax-record-expense")?.addEventListener("change", (event) => {
-    const checkbox = /** @type {HTMLInputElement} */ (event.target);
-    qs("#pay-tax-expense-fields")?.classList.toggle("hidden", !checkbox.checked);
+  bindDashboardFormControls({
+    ensureAdminOrToast,
+    onTripDeleted: () => loadActiveVehicleData()
   });
 
   nearbyStations.bind();

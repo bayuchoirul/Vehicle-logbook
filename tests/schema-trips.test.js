@@ -1,22 +1,30 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 /**
- * Guards the SQL that the "Catat Perjalanan" feature depends on. A missing
- * table, column, or RLS toggle only shows up as a runtime insert failure in the
- * browser, so the schema is asserted here instead.
+ * Guards the single SQL source of truth (`database/schema.sql`). A missing
+ * table, column, grant, or RLS toggle only shows up as a runtime failure in
+ * the browser, so the schema invariants are asserted here instead.
  */
 
 const schema = readFileSync(new URL("../database/schema.sql", import.meta.url), "utf8");
-const migration = readFileSync(
-  new URL("../database/migrations/2026-12-24-trips-table.sql", import.meta.url),
-  "utf8"
-);
-const bootstrap = readFileSync(
-  new URL("../database/migrations/2026-12-24-bootstrap-all-tables.sql", import.meta.url),
-  "utf8"
-);
+
+/**
+ * Recursively collects every `.sql` file under a directory URL.
+ *
+ * @param {URL} dirUrl
+ * @returns {string[]}
+ */
+function findSqlFiles(dirUrl) {
+  const results = [];
+  for (const entry of readdirSync(dirUrl, { withFileTypes: true })) {
+    const nextUrl = new URL(entry.name + (entry.isDirectory() ? "/" : ""), dirUrl);
+    if (entry.isDirectory()) results.push(...findSqlFiles(nextUrl));
+    else if (entry.name.endsWith(".sql")) results.push(entry.name);
+  }
+  return results;
+}
 
 /**
  * Splits a SQL file into its `DO $$ ... $$` blocks, recording whether each one
@@ -60,8 +68,31 @@ function unguardedReferences(sql, table) {
   return offenders;
 }
 
+test("database directory contains only the single schema.sql file", () => {
+  const sqlFiles = findSqlFiles(new URL("../database/", import.meta.url));
+  assert.deepEqual(sqlFiles, ["schema.sql"]);
+});
+
+test("schema.sql creates every table the app queries", () => {
+  for (const table of [
+    "vehicles",
+    "fuel_logs",
+    "maintenance_logs",
+    "trips",
+    "fuel_prices",
+    "vehicle_component_rules",
+    "reminder_dispatch_log"
+  ]) {
+    assert.match(
+      schema,
+      new RegExp(`CREATE TABLE IF NOT EXISTS public\\.${table}\\b`),
+      `schema.sql is missing public.${table}`
+    );
+  }
+  assert.doesNotMatch(schema, /DROP TABLE/i);
+});
+
 test("schema.sql creates the trips table with every column the dialog writes", () => {
-  assert.match(schema, /CREATE TABLE IF NOT EXISTS public\.trips/);
   for (const column of [
     "user_id",
     "vehicle_id",
@@ -91,59 +122,12 @@ test("schema.sql defines the trips read and admin-write policies", () => {
   assert.match(schema, /CREATE POLICY "trips_admin_write_policy" ON public\.trips/);
 });
 
-test("the trips migration is idempotent and reloads the PostgREST cache", () => {
-  assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.trips/);
-  assert.match(migration, /ALTER TABLE public\.trips ENABLE ROW LEVEL SECURITY;/);
-  assert.match(migration, /GRANT SELECT, INSERT, UPDATE, DELETE ON public\.trips TO authenticated;/);
-  assert.match(migration, /NOTIFY pgrst, 'reload schema';/);
-  assert.doesNotMatch(migration, /DROP TABLE/i);
-});
-
-test("every trips FK to public.vehicles is guarded by to_regclass", () => {
-  // A bare `REFERENCES public.vehicles(id)` fails with 42P01 on a database where
-  // schema.sql has not been applied yet — exactly how the first version broke.
-  assert.deepEqual(unguardedReferences(migration, "vehicles"), []);
-  assert.match(migration, /trips_vehicle_id_fkey/);
-  assert.match(migration, /to_regclass\('auth\.users'\) IS NOT NULL/);
-});
-
-test("the bootstrap script creates every table the app queries", () => {
-  for (const table of [
-    "vehicles",
-    "fuel_logs",
-    "maintenance_logs",
-    "trips",
-    "fuel_prices",
-    "vehicle_component_rules"
-  ]) {
-    assert.match(
-      bootstrap,
-      new RegExp(`CREATE TABLE IF NOT EXISTS public\\.${table}\\b`),
-      `bootstrap is missing public.${table}`
-    );
-  }
-});
-
-test("the bootstrap script has no unguarded FK to public.vehicles", () => {
-  assert.deepEqual(unguardedReferences(bootstrap, "vehicles"), []);
-  assert.match(bootstrap, /to_regclass\(pair\.parent_table\) IS NULL/);
-});
-
-test("the bootstrap script reloads the PostgREST schema cache", () => {
-  assert.match(bootstrap, /NOTIFY pgrst, 'reload schema';/);
-  assert.match(bootstrap, /ALTER TABLE public\.trips ENABLE ROW LEVEL SECURITY;/);
-  assert.match(bootstrap, /GRANT SELECT, INSERT, UPDATE, DELETE ON public\.trips TO authenticated;/);
-  assert.doesNotMatch(bootstrap, /DROP TABLE/i);
-});
-
 test("schema.sql declares no inline FK to public.vehicles", () => {
   assert.deepEqual(unguardedReferences(schema, "vehicles"), []);
   assert.match(schema, /to_regclass\(pair\.parent_table\) IS NULL/);
 });
 
 test("schema.sql keeps no BEGIN/COMMIT inside the file", () => {
-  // The SQL editor already wraps the run in a transaction; a nested BEGIN only
-  // warns and makes the rollback boundary ambiguous.
   assert.doesNotMatch(schema, /^\s*BEGIN\s*;/im);
   assert.doesNotMatch(schema, /^\s*COMMIT\s*;/im);
 });
@@ -155,9 +139,6 @@ test("schema.sql makes seed and data sections fail-soft", () => {
 });
 
 test("schema.sql creates public.trips before anything that can abort the run", () => {
-  // CREATE EXTENSION needs superuser rights. When it ran first, a permission
-  // failure aborted the whole script and public.trips was never created, which
-  // is exactly the PGRST205 the user kept hitting.
   const lines = schema.split(/\r?\n/);
   const tripsLine = lines.findIndex((l) =>
     /^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?public\.trips/i.test(l.replace(/--.*$/, "").trim())
@@ -184,30 +165,24 @@ test("schema.sql fails loudly when public.trips is still missing", () => {
   assert.match(schema, /Verifikasi OK: public\.trips ada dengan % kolom\./);
 });
 
-test("schema.sql reloads the PostgREST cache right after trips and at the end", () => {
-  const reloads = schema.match(/NOTIFY pgrst, 'reload schema';/g) || [];
-  assert.ok(reloads.length >= 3, `expected >=3 reloads, got ${reloads.length}`);
+test("schema.sql reloads PostgREST config and schema cache", () => {
+  const schemaReloads = schema.match(/NOTIFY pgrst, 'reload schema';/g) || [];
+  const configReloads = schema.match(/NOTIFY pgrst, 'reload config';/g) || [];
+  assert.ok(schemaReloads.length >= 3, `expected >=3 schema reloads, got ${schemaReloads.length}`);
+  assert.ok(configReloads.length >= 2, `expected >=2 config reloads, got ${configReloads.length}`);
 });
 
 test("schema.sql grants trips to every role PostgREST builds its cache from", () => {
-  // PostgREST builds the schema cache as `authenticator`, which only sees a
-  // table when anon / authenticated / service_role holds a privilege on it.
-  // Granting only `authenticated` left public.trips out of the cache, so the
-  // API kept answering PGRST205 while the table existed in Postgres.
   assert.match(schema, /TO anon, authenticated, service_role/);
   assert.match(schema, /ALTER DEFAULT PRIVILEGES IN SCHEMA public/);
   assert.match(schema, /has_table_privilege\(role_name, 'public\.trips', 'SELECT'\)/);
 });
 
-test("the trips migration never hard-references a table that may not exist", () => {
-  // A plain `REFERENCES public.vehicles(id)` fails with 42P01 on an empty
-  // database, which is exactly how the first version of this migration broke.
-  assert.doesNotMatch(
-    migration,
-    /ADD COLUMN IF NOT EXISTS \w+ UUID REFERENCES public\.vehicles/i
+test("schema.sql avoids duplicate inline UNIQUE on reminder_dispatch_log", () => {
+  const blockMatch = schema.match(
+    /CREATE TABLE IF NOT EXISTS public\.reminder_dispatch_log\s*\(([\s\S]*?)\);/
   );
-  assert.doesNotMatch(migration, /vehicle_id UUID NOT NULL REFERENCES public\.vehicles/i);
-  assert.match(migration, /to_regclass\('public\.vehicles'\) IS NOT NULL/);
-  assert.match(migration, /to_regclass\('auth\.users'\) IS NOT NULL/);
-  assert.match(migration, /trips_vehicle_id_fkey/);
+  assert.ok(blockMatch, "reminder_dispatch_log table definition missing");
+  assert.doesNotMatch(blockMatch[1], /\bUNIQUE\s*\(/i);
+  assert.match(schema, /reminder_dispatch_log_vehicle_kind_due_stage_channel_key/);
 });

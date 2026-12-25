@@ -237,8 +237,7 @@ CREATE TABLE IF NOT EXISTS public.reminder_dispatch_log (
   provider TEXT DEFAULT '',
   message TEXT DEFAULT '',
   error TEXT DEFAULT '',
-  sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (vehicle_id, reminder_kind, due_date, stage, channel)
+  sent_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 ALTER TABLE public.reminder_dispatch_log ADD COLUMN IF NOT EXISTS stage TEXT NOT NULL DEFAULT 'h3';
@@ -780,10 +779,12 @@ EXCEPTION WHEN OTHERS THEN
 END $$;
 
 -- ============================================================================
--- 10. MUAT ULANG SCHEMA CACHE POSTGREST
+-- 10. MUAT ULANG KONFIGURASI & SCHEMA CACHE POSTGREST
+-- Dua notifikasi dipisah karena PostgREST memprosesnya di channel berbeda.
 -- Tanpa ini PostgREST masih menjawab PGRST205 walau tabel sudah dibuat.
 -- ============================================================================
 
+NOTIFY pgrst, 'reload config';
 NOTIFY pgrst, 'reload schema';
 
 -- ============================================================================
@@ -795,7 +796,9 @@ SELECT
   t.table_name,
   (SELECT count(*) FROM information_schema.columns c
    WHERE c.table_schema = 'public' AND c.table_name = t.table_name) AS jumlah_kolom,
-  obj_description(('public.' || t.table_name)::regclass, 'pg_class') IS NOT NULL AS ada_komentar
+  has_table_privilege('anon', 'public.' || t.table_name, 'SELECT') AS anon_select,
+  has_table_privilege('authenticated', 'public.' || t.table_name, 'SELECT') AS auth_select,
+  has_table_privilege('service_role', 'public.' || t.table_name, 'SELECT') AS service_select
 FROM information_schema.tables t
 WHERE t.table_schema = 'public'
   AND t.table_name IN (
@@ -840,5 +843,14 @@ BEGIN
   RAISE NOTICE 'Verifikasi OK: anon, authenticated, service_role dapat membaca public.trips.';
 END $$;
 
--- 11.2 Muat ulang cache sekali lagi setelah verifikasi ----------------------
+-- 11.3 Muat ulang konfigurasi & cache sekali lagi setelah verifikasi -------
+NOTIFY pgrst, 'reload config';
 NOTIFY pgrst, 'reload schema';
+
+-- ============================================================================
+-- CATATAN BILA PGRST205 MASIH MUNCUL SETELAH FILE INI:
+-- NOTIFY hanya sampai ke PostgREST lewat koneksi langsung ke Postgres (bukan
+-- pooler). Bila perlu paksa restart cache lewat Dashboard Supabase:
+--   Project Settings -> API -> Exposed schemas
+--   hapus lalu tambahkan kembali "public", lalu Save.
+-- ============================================================================
