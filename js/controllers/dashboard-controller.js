@@ -18,6 +18,7 @@ import {
   populateVehicleSelect,
   qs,
   resolveInitialVehicleId,
+  revealStagger,
   saveActiveVehicleId,
   showToast
 } from "../utils/dom.js";
@@ -305,6 +306,7 @@ async function initDashboard() {
     },
     onReady: async () => {
       applyAdminAccessUI();
+      revealStagger(".kpi-tile, .card");
 
       const [vehicles, fuelPrices, componentRules] = await Promise.all([
         listVehicles(),

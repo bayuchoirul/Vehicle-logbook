@@ -21,7 +21,8 @@ import {
   resolveInitialVehicleId,
   saveActiveVehicleId,
   setInputValue,
-  showToast
+  showToast,
+  swapView
 } from "../utils/dom.js";
 import { validateNumericFields } from "./dashboard/dialogs/shared.js";
 import { handleBackupExport, handleBackupRestore } from "./logs/backup-panel.js";
@@ -45,9 +46,10 @@ function renderLogs() {
   const isCalendar = state.viewMode === "calendar";
   const isTrips = state.viewMode === "trips";
 
-  qs("#logs-list-view")?.classList.toggle("hidden", isCalendar || isTrips);
-  qs("#logs-calendar-view")?.classList.toggle("hidden", !isCalendar);
-  qs("#logs-trips-view")?.classList.toggle("hidden", !isTrips);
+  swapView(
+    [qs("#logs-list-view"), qs("#logs-calendar-view"), qs("#logs-trips-view")],
+    isCalendar ? qs("#logs-calendar-view") : isTrips ? qs("#logs-trips-view") : qs("#logs-list-view")
+  );
 
   if (isCalendar) {
     renderCalendar();

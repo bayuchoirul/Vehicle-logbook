@@ -14,6 +14,12 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /* Anchor jumps and in-page scrolls glide instead of snapping. The
+     reduced-motion block below turns this back off. */
+  html {
+    scroll-behavior: smooth;
+  }
+
   /* Collapsible dashboard sections: hide the native marker, keep the chevron. */
   summary {
     list-style: none;
@@ -135,5 +141,150 @@
   /* Reserves the tab bar's height plus the inset so page content never hides. */
   .mobile-tabbar-spacer {
     padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Motion layer
+   ---------------------------------------------------------------------------
+   Every animation here is opt-out: the `prefers-reduced-motion` block at the
+   bottom of this file neutralises durations and transforms, so a user who asks
+   their OS for less motion gets instant, static UI instead of a degraded one.
+   --------------------------------------------------------------------------- */
+@layer components {
+  /* Staggered entrance for cards and list rows. `data-reveal` marks the target;
+     `--reveal-index` (set by revealStagger in dom.js) offsets the delay so a
+     grid cascades instead of popping in all at once. */
+  .reveal {
+    animation: reveal-up 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--reveal-index, 0) * 45ms);
+  }
+
+  /* View swap: fades the newly shown panel in without moving layout. */
+  .view-enter {
+    animation: view-fade 220ms ease-out both;
+  }
+
+  /* Shimmer placeholder shown while a panel waits for its first render. */
+  .skeleton {
+    @apply relative overflow-hidden rounded-lg bg-slate-200/70 dark:bg-slate-800/70;
+  }
+
+  .skeleton::after {
+    @apply absolute inset-0 content-[''];
+    background-image: linear-gradient(
+      90deg,
+      transparent,
+      rgb(255 255 255 / 0.45),
+      transparent
+    );
+    animation: skeleton-sweep 1.4s ease-in-out infinite;
+  }
+
+  .dark .skeleton::after {
+    background-image: linear-gradient(
+      90deg,
+      transparent,
+      rgb(148 163 184 / 0.18),
+      transparent
+    );
+  }
+
+  /* Press feedback for tappable controls: a 1px dip that reads as a real button
+     without shifting neighbouring layout. */
+  .press {
+    @apply transition-transform duration-100;
+  }
+
+  .press:active {
+    @apply scale-[0.97];
+  }
+
+  /* Modal choreography. The backdrop fades while the panel rises and scales, so
+     opening a dialog reads as one gesture rather than a hard cut. */
+  [data-modal-backdrop] {
+    opacity: 0;
+    transition: opacity 180ms ease-out;
+  }
+
+  [data-modal-backdrop][data-state="open"] {
+    opacity: 1;
+  }
+
+  [data-modal-backdrop] > [data-modal-panel] {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+    transition:
+      opacity 200ms ease-out,
+      transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  [data-modal-backdrop][data-state="open"] > [data-modal-panel] {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes reveal-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes view-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes skeleton-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Honour the OS "reduce motion" setting: no travel, no shimmer, no cascade. */
+@media (prefers-reduced-motion: reduce) {
+  .reveal,
+  .view-enter,
+  .skeleton::after {
+    animation: none !important;
+  }
+
+  [data-modal-backdrop],
+  [data-modal-backdrop] > [data-modal-panel] {
+    transition: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+
+  .press:active {
+    transform: none !important;
+  }
+
+  html {
+    scroll-behavior: auto !important;
   }
 }

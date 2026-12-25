@@ -16,6 +16,7 @@ import {
   populateVehicleSelect,
   qs,
   resolveInitialVehicleId,
+  revealStagger,
   saveActiveVehicleId,
   setHtml,
   setText,
@@ -283,6 +284,7 @@ async function initComponentsPage() {
     errorMessage: "Gagal memuat halaman komponen.",
     onBind: () => bindEvents(),
     onReady: async () => {
+      revealStagger(".card");
       const [vehicles, componentRules] = await Promise.all([
         listVehicles(),
         listVehicleComponentRules().catch(() => {

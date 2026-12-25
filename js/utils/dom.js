@@ -71,6 +71,22 @@ export function setButtonLoading(button, isLoading, loadingText = "Menyimpan..."
 }
 
 /**
+ * True when the user asked their OS for reduced motion. Animations are skipped
+ * entirely in that case rather than shortened, so nothing depends on a timer.
+ *
+ * @returns {boolean}
+ */
+export function prefersReducedMotion() {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/**
+ * Opens a modal with its entrance transition.
+ *
+ * `hidden` is removed first so the element can be laid out, then `data-state`
+ * flips on the next frame — a transition cannot run from `display: none`.
+ *
  * @param {string} modalId
  */
 export function openModal(modalId) {
@@ -78,16 +94,57 @@ export function openModal(modalId) {
   if (!modal) return;
   modal.classList.remove("hidden");
   modal.classList.add("flex");
+  modal.dataset.state = "closed";
+
+  const settle = () => {
+    modal.dataset.state = "open";
+  };
+  if (prefersReducedMotion()) {
+    settle();
+    return;
+  }
+  requestAnimationFrame(() => requestAnimationFrame(settle));
 }
 
 /**
+ * Closes a modal after its exit transition, then hides it.
+ *
+ * The `hidden` class is only applied once the fade finishes, otherwise the
+ * element would vanish mid-animation. A timeout backs up `transitionend` so a
+ * modal still closes when the transition never fires (background tab, reduced
+ * motion, interrupted paint).
+ *
  * @param {string} modalId
  */
 export function closeModal(modalId) {
   const modal = document.getElementById(modalId);
   if (!modal) return;
-  modal.classList.add("hidden");
-  modal.classList.remove("flex");
+
+  const finish = () => {
+    modal.classList.add("hidden");
+    modal.classList.remove("flex");
+    delete modal.dataset.state;
+  };
+
+  if (prefersReducedMotion() || modal.classList.contains("hidden")) {
+    finish();
+    return;
+  }
+
+  modal.dataset.state = "closed";
+  let done = false;
+  const once = () => {
+    if (done) return;
+    done = true;
+    modal.removeEventListener("transitionend", onEnd);
+    finish();
+  };
+  const onEnd = (/** @type {TransitionEvent} */ event) => {
+    if (event.target === modal) once();
+  };
+
+  modal.addEventListener("transitionend", onEnd);
+  setTimeout(once, 260);
 }
 
 /**
@@ -201,12 +258,78 @@ export function showToast(message, type = "info") {
 
   toast.className = `rounded-xl border px-4 py-3 text-sm font-medium shadow-lg transition-all ${palette}`;
   toast.textContent = message;
+  if (!prefersReducedMotion()) {
+    toast.style.animation = "toast-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both";
+  }
   container.appendChild(toast);
 
   setTimeout(() => {
     toast.classList.add("opacity-0", "translate-y-1");
     setTimeout(() => toast.remove(), 250);
   }, 3200);
+}
+
+/**
+ * Cascades an entrance animation over a set of elements.
+ *
+ * Each element gets `--reveal-index` so the CSS delay staggers them; without it
+ * a grid of twelve cards would all animate on the same frame and read as a
+ * single flash. Elements already revealed are skipped, so re-rendering a panel
+ * does not replay the animation.
+ *
+ * @param {string | Element[]} target CSS selector or explicit elements
+ * @param {{ selector?: string, stagger?: number }} [options]
+ * @returns {number} how many elements were animated
+ */
+export function revealStagger(target, options = {}) {
+  const stagger = options.stagger ?? 45;
+  const elements =
+    typeof target === "string"
+      ? Array.from(document.querySelectorAll(target))
+      : Array.isArray(target)
+        ? target
+        : [];
+
+  if (prefersReducedMotion()) {
+    for (const el of elements) el.classList.add("reveal");
+    return elements.length;
+  }
+
+  let index = 0;
+  for (const el of elements) {
+    if (!(el instanceof HTMLElement)) continue;
+    if (el.dataset.revealed === "true") continue;
+    el.dataset.revealed = "true";
+    el.style.setProperty("--reveal-index", String(index));
+    el.style.animationDelay = `${index * stagger}ms`;
+    el.classList.add("reveal");
+    index += 1;
+  }
+  return index;
+}
+
+/**
+ * Shows one panel and hides the rest, fading the visible one in.
+ *
+ * Used by the log page's List/Calendar/Trips switch so changing view reads as a
+ * transition instead of an instant swap.
+ *
+ * @param {Array<Element | null>} panels
+ * @param {Element | null} active
+ * @returns {void}
+ */
+export function swapView(panels, active) {
+  for (const panel of panels) {
+    if (!panel) continue;
+    const isActive = panel === active;
+    panel.classList.toggle("hidden", !isActive);
+    panel.classList.remove("view-enter");
+  }
+  if (!active || prefersReducedMotion()) return;
+  // Force a reflow so the animation restarts even when the same panel is shown
+  // twice in a row.
+  void /** @type {HTMLElement} */ (active).offsetWidth;
+  active.classList.add("view-enter");
 }
 
 /**
