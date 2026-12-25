@@ -24,9 +24,12 @@ import { state } from "./state.js";
  */
 
 export function renderViewModeToggle() {
-  const listBtn = qs("#view-mode-list");
-  const calendarBtn = qs("#view-mode-calendar");
-  if (!listBtn || !calendarBtn) return;
+  const buttons = {
+    list: qs("#view-mode-list"),
+    calendar: qs("#view-mode-calendar"),
+    trips: qs("#view-mode-trips")
+  };
+  if (!buttons.list || !buttons.calendar) return;
 
   const activeClasses = [
     "bg-white",
@@ -41,18 +44,15 @@ export function renderViewModeToggle() {
     "dark:text-slate-300",
     "dark:hover:text-white"
   ];
-  const isCalendar = state.viewMode === "calendar";
 
-  const activeEl = isCalendar ? calendarBtn : listBtn;
-  const inactiveEl = isCalendar ? listBtn : calendarBtn;
+  for (const [mode, button] of Object.entries(buttons)) {
+    if (!button) continue;
+    const isActive = state.viewMode === mode;
 
-  activeEl.classList.add(...activeClasses);
-  activeEl.classList.remove(...inactiveClasses);
-  activeEl.setAttribute("aria-pressed", "true");
-
-  inactiveEl.classList.remove(...activeClasses);
-  inactiveEl.classList.add(...inactiveClasses);
-  inactiveEl.setAttribute("aria-pressed", "false");
+    for (const cls of activeClasses) button.classList.toggle(cls, isActive);
+    for (const cls of inactiveClasses) button.classList.toggle(cls, !isActive);
+    button.setAttribute("aria-pressed", String(isActive));
+  }
 }
 
 /**

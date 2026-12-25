@@ -262,6 +262,11 @@ const DICTIONARY_EN = {
   "Tanggal akhir": "End date",
   "Tanggal mulai": "Start date",
 
+  // ---- trip history tab ----
+  Perjalanan: "Trips",
+  "Tidak ada perjalanan yang cocok.": "No matching trips.",
+  "Tidak ada catatan BBM atau servis yang cocok.": "No matching fuel or service records.",
+
   // ---- labels rendered by the dashboard controllers ----
   PERJALANAN: "TRIPS",
   "TOTAL JARAK": "TOTAL DISTANCE",

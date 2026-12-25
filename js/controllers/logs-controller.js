@@ -2,6 +2,7 @@ import { isAdminUser, requireAuth, signOut } from "../services/auth-service.js";
 import {
   deleteFuelLog,
   deleteMaintenanceLog,
+  listTrips,
   loadActiveVehicleLogs,
   listVehicleComponentRules,
   listVehicles,
@@ -35,6 +36,7 @@ import {
   openEditMaintModal
 } from "./logs/modals.js";
 import { renderDateRangeReset, renderLogsList, renderSummary } from "./logs/rows.js";
+import { renderTripsList } from "./logs/trips-view.js";
 import { ensureAdminOrToast, state } from "./logs/state.js";
 
 function renderLogs() {
@@ -43,11 +45,19 @@ function renderLogs() {
   renderDateRangeReset();
 
   const isCalendar = state.viewMode === "calendar";
-  qs("#logs-list-view")?.classList.toggle("hidden", isCalendar);
+  const isTrips = state.viewMode === "trips";
+
+  qs("#logs-list-view")?.classList.toggle("hidden", isCalendar || isTrips);
   qs("#logs-calendar-view")?.classList.toggle("hidden", !isCalendar);
+  qs("#logs-trips-view")?.classList.toggle("hidden", !isTrips);
 
   if (isCalendar) {
     renderCalendar();
+    return;
+  }
+
+  if (isTrips) {
+    renderTripsList();
     return;
   }
 
@@ -58,16 +68,20 @@ async function loadLogsForActiveVehicle() {
   if (!state.activeVehicleId) {
     state.fuelLogs = [];
     state.maintenanceLogs = [];
+    state.trips = [];
     renderLogs();
     return;
   }
 
   saveActiveVehicleId(state.activeVehicleId);
-  const { fuelLogs, maintenanceLogs, fuelError, maintenanceError } =
-    await loadActiveVehicleLogs(state.activeVehicleId);
+  const [{ fuelLogs, maintenanceLogs, fuelError, maintenanceError }, trips] = await Promise.all([
+    loadActiveVehicleLogs(state.activeVehicleId),
+    listTrips(state.activeVehicleId).catch(() => [])
+  ]);
 
   state.fuelLogs = fuelLogs;
   state.maintenanceLogs = maintenanceLogs;
+  state.trips = trips || [];
 
   if (fuelError) showToast(fuelError.message || "Gagal memuat log BBM.", "error");
   if (maintenanceError) showToast(maintenanceError.message || "Gagal memuat log servis.", "error");
@@ -135,6 +149,11 @@ function bindCalendarEvents() {
 
   qs("#view-mode-calendar")?.addEventListener("click", () => {
     state.viewMode = "calendar";
+    renderLogs();
+  });
+
+  qs("#view-mode-trips")?.addEventListener("click", () => {
+    state.viewMode = "trips";
     renderLogs();
   });
 
