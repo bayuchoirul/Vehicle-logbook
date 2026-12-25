@@ -126,6 +126,24 @@ export function diffCalendarDaysIso(fromIso, toIso) {
 }
 
 /**
+ * Checks whether an ISO date falls inside an inclusive `[from, to]` range.
+ *
+ * An empty bound means "unbounded" on that side. A missing date only passes when
+ * no range is set at all, so undated rows never leak into a filtered view.
+ *
+ * @param {string} date
+ * @param {string} from
+ * @param {string} to
+ * @returns {boolean}
+ */
+export function isWithinDateRange(date, from, to) {
+  if (!date) return !from && !to;
+  if (from && date < from) return false;
+  if (to && date > to) return false;
+  return true;
+}
+
+/**
  * Formats an ISO date string into compact Indonesian format (e.g. "29 Nov 2026").
  *
  * @param {string | null | undefined} isoDate

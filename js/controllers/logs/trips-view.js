@@ -1,4 +1,4 @@
-import { formatDateID, formatMonthYearID } from "../../utils/date.js";
+import { formatDateID, formatMonthYearID, isWithinDateRange } from "../../utils/date.js";
 import { escapeHtml, qs } from "../../utils/dom.js";
 import { formatNumber } from "../../utils/metrics.js";
 import { state } from "./state.js";
@@ -21,19 +21,6 @@ function isoDate(value) {
   const raw = String(value || "").trim();
   const match = raw.match(/^(\d{4}-\d{2}-\d{2})/);
   return match ? match[1] : "";
-}
-
-/**
- * @param {string} date
- * @param {string} from
- * @param {string} to
- * @returns {boolean}
- */
-function withinRange(date, from, to) {
-  if (!date) return !from && !to;
-  if (from && date < from) return false;
-  if (to && date > to) return false;
-  return true;
 }
 
 /**
@@ -68,7 +55,7 @@ export function filterTrips(trips = [], { searchQuery = "", dateFrom = "", dateT
   return trips
     .filter((trip) => {
       const date = isoDate(trip.started_at);
-      if (!withinRange(date, from, to)) return false;
+      if (!isWithinDateRange(date, from, to)) return false;
       if (query && !haystack(trip).includes(query)) return false;
       return true;
     })

@@ -1,4 +1,3 @@
-import { isAdminUser, requireAuth, signOut } from "../services/auth-service.js";
 import {
   loadActiveVehicleLogs,
   listVehicleComponentRules,
@@ -10,13 +9,12 @@ import {
 } from "../utils/component-rules.js";
 import { getLocalTodayIso } from "../utils/date.js";
 import { createVehiclePageState } from "../utils/page-state.js";
-import { initLanguageToggle } from "../utils/i18n.js";
-import { initThemeToggle } from "../utils/theme.js";
+import { bindSignOut, bootstrapPage } from "../utils/page-bootstrap.js";
 import {
+  bindVehicleSelector,
   escapeHtml,
   populateVehicleSelect,
   qs,
-  renderUserRoleBadge,
   resolveInitialVehicleId,
   saveActiveVehicleId,
   setHtml,
@@ -256,15 +254,14 @@ async function loadActiveVehicleData() {
 }
 
 function bindEvents() {
-  qs("#btn-signout")?.addEventListener("click", async () => {
-    await signOut("./login.html");
-  });
+  bindSignOut("./login.html");
 
-  qs("#components-vehicle-selector")?.addEventListener("change", async (event) => {
-    const select = /** @type {HTMLSelectElement} */ (event.target);
-    state.activeVehicleId = select.value;
-    state.selectedBadgeFilter = "ALL";
-    await loadActiveVehicleData();
+  bindVehicleSelector("#components-vehicle-selector", {
+    state,
+    onSwitch: async () => {
+      state.selectedBadgeFilter = "ALL";
+      await loadActiveVehicleData();
+    }
   });
 
   qs("#components-badge-filter")?.addEventListener("change", (event) => {
@@ -281,38 +278,27 @@ function bindEvents() {
 }
 
 async function initComponentsPage() {
-  try {
-    const user = await requireAuth("./login.html");
-    state.isAdmin = isAdminUser(user);
-    renderUserRoleBadge(user.email || "", state.isAdmin);
-    bindEvents();
-    initThemeToggle({
-      button: /** @type {HTMLElement | null} */ (qs("[data-theme-toggle]")),
-      metaThemeColor: qs('meta[name="theme-color"]')
-    });
-    initLanguageToggle({
-      button: /** @type {HTMLElement | null} */ (qs("[data-lang-toggle]")),
-      label: /** @type {HTMLElement | null} */ (qs("[data-lang-label]"))
-    });
+  await bootstrapPage({
+    state,
+    errorMessage: "Gagal memuat halaman komponen.",
+    onBind: () => bindEvents(),
+    onReady: async () => {
+      const [vehicles, componentRules] = await Promise.all([
+        listVehicles(),
+        listVehicleComponentRules().catch(() => {
+          showToast("Katalog aturan komponen gagal dimuat.", "error");
+          return [];
+        })
+      ]);
 
-    const [vehicles, componentRules] = await Promise.all([
-      listVehicles(),
-      listVehicleComponentRules().catch(() => {
-        showToast("Katalog aturan komponen gagal dimuat.", "error");
-        return [];
-      })
-    ]);
+      state.vehicles = vehicles;
+      state.componentRules = componentRules;
+      state.activeVehicleId = resolveInitialVehicleId(state.vehicles);
 
-    state.vehicles = vehicles;
-    state.componentRules = componentRules;
-    state.activeVehicleId = resolveInitialVehicleId(state.vehicles);
-
-    renderPage();
-    await loadActiveVehicleData();
-  } catch (err) {
-    if (err instanceof Error && err.message === "AUTH_REDIRECT") return;
-    showToast(err instanceof Error ? err.message : "Gagal memuat halaman komponen.", "error");
-  }
+      renderPage();
+      await loadActiveVehicleData();
+    }
+  });
 }
 
 document.addEventListener("DOMContentLoaded", initComponentsPage);

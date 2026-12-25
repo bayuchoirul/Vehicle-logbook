@@ -1,4 +1,3 @@
-import { isAdminUser, requireAuth, signOut } from "../services/auth-service.js";
 import {
   deleteFuelLog,
   deleteMaintenanceLog,
@@ -11,20 +10,19 @@ import {
 } from "../services/vehicle-service.js";
 import { shiftMonthKey } from "../components/log-calendar.js";
 import { getLocalTodayIso } from "../utils/date.js";
-import { initLanguageToggle } from "../utils/i18n.js";
+import { bindSignOut, bootstrapPage } from "../utils/page-bootstrap.js";
 import {
   bindModalDismissHandlers,
+  bindVehicleSelector,
   closeModal,
   createModalSubmitHandler,
   populateVehicleSelect,
   qs,
-  renderUserRoleBadge,
   resolveInitialVehicleId,
   saveActiveVehicleId,
   setInputValue,
   showToast
 } from "../utils/dom.js";
-import { initThemeToggle } from "../utils/theme.js";
 import { parseNumericInput } from "../utils/metrics.js";
 import { handleBackupExport, handleBackupRestore } from "./logs/backup-panel.js";
 import { renderCalendar, renderViewModeToggle } from "./logs/calendar-view.js";
@@ -212,15 +210,14 @@ function bindCalendarEvents() {
 function bindLogsEvents() {
   bindModalDismissHandlers();
 
-  qs("#btn-signout")?.addEventListener("click", async () => {
-    await signOut("./login.html");
-  });
+  bindSignOut("./login.html");
 
-  qs("#logs-vehicle-selector")?.addEventListener("change", async (event) => {
-    const select = /** @type {HTMLSelectElement} */ (event.target);
-    state.activeVehicleId = select.value;
-    state.selectedDate = null;
-    await loadLogsForActiveVehicle();
+  bindVehicleSelector("#logs-vehicle-selector", {
+    state,
+    onSwitch: async () => {
+      state.selectedDate = null;
+      await loadLogsForActiveVehicle();
+    }
   });
 
   qs("#logs-search")?.addEventListener("input", (event) => {
@@ -324,34 +321,23 @@ function bindLogsEvents() {
 }
 
 async function initLogsPage() {
-  try {
-    const user = await requireAuth("./login.html");
-    state.isAdmin = isAdminUser(user);
-    renderUserRoleBadge(user.email || "", state.isAdmin);
-    bindLogsEvents();
-    initThemeToggle({
-      button: /** @type {HTMLElement | null} */ (qs("[data-theme-toggle]")),
-      metaThemeColor: qs('meta[name="theme-color"]')
-    });
-    initLanguageToggle({
-      button: /** @type {HTMLElement | null} */ (qs("[data-lang-toggle]")),
-      label: /** @type {HTMLElement | null} */ (qs("[data-lang-label]"))
-    });
+  await bootstrapPage({
+    state,
+    errorMessage: "Gagal memuat riwayat log.",
+    onBind: () => bindLogsEvents(),
+    onReady: async () => {
+      state.vehicles = await listVehicles();
+      state.activeVehicleId = resolveInitialVehicleId(state.vehicles);
+      state.componentRules = await listVehicleComponentRules().catch(() => []);
 
-    state.vehicles = await listVehicles();
-    state.activeVehicleId = resolveInitialVehicleId(state.vehicles);
-    state.componentRules = await listVehicleComponentRules().catch(() => []);
-
-    populateVehicleSelect(
-      /** @type {HTMLSelectElement | null} */ (qs("#logs-vehicle-selector")),
-      state.vehicles,
-      state.activeVehicleId
-    );
-    await loadLogsForActiveVehicle();
-  } catch (err) {
-    if (err instanceof Error && err.message === "AUTH_REDIRECT") return;
-    showToast(err instanceof Error ? err.message : "Gagal memuat riwayat log.", "error");
-  }
+      populateVehicleSelect(
+        /** @type {HTMLSelectElement | null} */ (qs("#logs-vehicle-selector")),
+        state.vehicles,
+        state.activeVehicleId
+      );
+      await loadLogsForActiveVehicle();
+    }
+  });
 }
 
 document.addEventListener("DOMContentLoaded", initLogsPage);

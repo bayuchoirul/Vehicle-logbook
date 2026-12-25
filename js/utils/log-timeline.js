@@ -1,4 +1,4 @@
-import { extractIsoDate } from "./date.js";
+import { extractIsoDate, isWithinDateRange } from "./date.js";
 import { MAINTENANCE_CATEGORIES } from "./metrics.js";
 
 /**
@@ -59,10 +59,7 @@ function maintenanceHaystack(log, date) {
  * @returns {boolean}
  */
 function withinRange(date, from, to) {
-  if (!date) return !from && !to;
-  if (from && date < from) return false;
-  if (to && date > to) return false;
-  return true;
+  return isWithinDateRange(date, from, to);
 }
 
 /**

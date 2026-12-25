@@ -298,6 +298,25 @@ export function resolveRecoveryRedirect(currentOrigin, canonicalOrigin, loginPat
 }
 
 /**
+ * Binds a vehicle `<select>` so switching it updates the active vehicle and runs
+ * the page's own reload.
+ *
+ * @param {string} selector
+ * @param {{
+ *   state: { activeVehicleId: string },
+ *   onSwitch: (vehicleId: string) => void | Promise<void>
+ * }} options
+ * @returns {void}
+ */
+export function bindVehicleSelector(selector, { state, onSwitch }) {
+  qs(selector)?.addEventListener("change", async (event) => {
+    const select = /** @type {HTMLSelectElement} */ (event.target);
+    state.activeVehicleId = select.value;
+    await onSwitch(select.value);
+  });
+}
+
+/**
  * Resolves the initial active vehicle ID from localStorage (falling back to the first vehicle).
  *
  * @param {import("../types.js").Vehicle[]} vehicles

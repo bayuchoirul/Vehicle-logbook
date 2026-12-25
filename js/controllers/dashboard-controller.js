@@ -1,4 +1,3 @@
-import { isAdminUser, requireAuth, signOut } from "../services/auth-service.js";
 import {
   listFuelLogs,
   listFuelPrices,
@@ -11,15 +10,13 @@ import { getVehicleMotorType } from "../utils/component-rules.js";
 import { ensureAdmin } from "../utils/admin-guard.js";
 import { bindCollapsibleActionGuards, initCollapsibleSections } from "../utils/collapsible.js";
 import { createVehiclePageState } from "../utils/page-state.js";
-import { initLanguageToggle } from "../utils/i18n.js";
-import { initThemeToggle } from "../utils/theme.js";
 import { getLocalTodayIso } from "../utils/date.js";
+import { bindSignOut, bootstrapPage } from "../utils/page-bootstrap.js";
 import {
   bindModalDismissHandlers,
-  consumeUrlAuthError,
+  bindVehicleSelector,
   populateVehicleSelect,
   qs,
-  renderUserRoleBadge,
   resolveInitialVehicleId,
   saveActiveVehicleId,
   showToast
@@ -276,16 +273,15 @@ function bindDashboardEvents() {
     onQuickFill: ({ stationName, fuelHint }) => openFuelModal({ stationName, fuelHint })
   });
 
-  qs("#btn-signout")?.addEventListener("click", async () => {
-    await signOut("./login.html");
-  });
+  bindSignOut("./login.html");
 
-  qs("#vehicle-selector")?.addEventListener("change", async (event) => {
-    const select = /** @type {HTMLSelectElement} */ (event.target);
-    state.activeVehicleId = select.value;
-    state.selectedReportMonth = "";
-    renderVehicleSelector();
-    await loadActiveVehicleData();
+  bindVehicleSelector("#vehicle-selector", {
+    state,
+    onSwitch: async () => {
+      state.selectedReportMonth = "";
+      renderVehicleSelector();
+      await loadActiveVehicleData();
+    }
   });
 
   bindDashboardFormControls({
@@ -299,54 +295,40 @@ function bindDashboardEvents() {
 }
 
 async function initDashboard() {
-  const authError = consumeUrlAuthError();
-  if (authError) {
-    showToast(authError, "error");
-  }
+  await bootstrapPage({
+    state,
+    errorMessage: "Gagal memuat dashboard.",
+    onBind: () => {
+      bindDashboardEvents();
+      bindCollapsibleActionGuards();
+      initCollapsibleSections();
+    },
+    onReady: async () => {
+      applyAdminAccessUI();
 
-  try {
-    const user = await requireAuth("./login.html");
-    state.isAdmin = isAdminUser(user);
+      const [vehicles, fuelPrices, componentRules] = await Promise.all([
+        listVehicles(),
+        listFuelPrices().catch(() => {
+          showToast("Daftar harga BBM gagal dimuat. Harga diisi manual.", "info");
+          return [];
+        }),
+        listVehicleComponentRules().catch(() => {
+          showToast("Katalog komponen gagal dimuat. Pilihan kategori servis dibatasi.", "info");
+          return [];
+        })
+      ]);
+      state.vehicles = vehicles;
+      state.fuelPrices = fuelPrices;
+      state.componentRules = componentRules;
 
-    renderUserRoleBadge(user.email || "", state.isAdmin);
-    applyAdminAccessUI();
-    bindDashboardEvents();
-    bindCollapsibleActionGuards();
-    initCollapsibleSections();
-    initThemeToggle({
-      button: /** @type {HTMLElement | null} */ (qs("[data-theme-toggle]")),
-      metaThemeColor: qs('meta[name="theme-color"]')
-    });
-    initLanguageToggle({
-      button: /** @type {HTMLElement | null} */ (qs("[data-lang-toggle]")),
-      label: /** @type {HTMLElement | null} */ (qs("[data-lang-label]"))
-    });
+      state.activeVehicleId = resolveInitialVehicleId(state.vehicles);
 
-    const [vehicles, fuelPrices, componentRules] = await Promise.all([
-      listVehicles(),
-      listFuelPrices().catch(() => {
-        showToast("Daftar harga BBM gagal dimuat. Harga diisi manual.", "info");
-        return [];
-      }),
-      listVehicleComponentRules().catch(() => {
-        showToast("Katalog komponen gagal dimuat. Pilihan kategori servis dibatasi.", "info");
-        return [];
-      })
-    ]);
-    state.vehicles = vehicles;
-    state.fuelPrices = fuelPrices;
-    state.componentRules = componentRules;
-
-    state.activeVehicleId = resolveInitialVehicleId(state.vehicles);
-
-    renderVehicleSelector();
-    await loadActiveVehicleData();
-    await offlineSync.sync({ silent: true });
-    applyUrlIntent(dashboardDialogs);
-  } catch (err) {
-    if (err instanceof Error && err.message === "AUTH_REDIRECT") return;
-    showToast(err instanceof Error ? err.message : "Gagal memuat dashboard.", "error");
-  }
+      renderVehicleSelector();
+      await loadActiveVehicleData();
+      await offlineSync.sync({ silent: true });
+      applyUrlIntent(dashboardDialogs);
+    }
+  });
 }
 
 document.addEventListener("DOMContentLoaded", initDashboard);
