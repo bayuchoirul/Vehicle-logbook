@@ -11,6 +11,7 @@ import { getVehicleMotorType } from "../utils/component-rules.js";
 import { ensureAdmin } from "../utils/admin-guard.js";
 import { bindCollapsibleActionGuards, initCollapsibleSections } from "../utils/collapsible.js";
 import { createVehiclePageState } from "../utils/page-state.js";
+import { initLanguageToggle } from "../utils/i18n.js";
 import { initThemeToggle } from "../utils/theme.js";
 import { getLocalTodayIso } from "../utils/date.js";
 import {
@@ -315,6 +316,10 @@ async function initDashboard() {
     initThemeToggle({
       button: /** @type {HTMLElement | null} */ (qs("[data-theme-toggle]")),
       metaThemeColor: qs('meta[name="theme-color"]')
+    });
+    initLanguageToggle({
+      button: /** @type {HTMLElement | null} */ (qs("[data-lang-toggle]")),
+      label: /** @type {HTMLElement | null} */ (qs("[data-lang-label]"))
     });
 
     const [vehicles, fuelPrices, componentRules] = await Promise.all([

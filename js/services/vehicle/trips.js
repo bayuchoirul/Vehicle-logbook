@@ -6,7 +6,9 @@ import {
   stripColumns
 } from "./columns.js";
 import {
+  describePermissionError,
   getAuthenticatedUserId,
+  isPermissionError,
   isSchemaCacheError,
   sanitizeOptionalText,
   withSchemaCacheRetry
@@ -50,6 +52,12 @@ async function runTripQuery(run) {
     return await withSchemaCacheRetry(run);
   } catch (error) {
     const cause = /** @type {any} */ (error)?.cause ?? error;
+    if (isPermissionError(cause)) {
+      const enriched = new Error(describePermissionError(cause, "trips"));
+      /** @type {any} */ (enriched).code = /** @type {any} */ (cause).code;
+      /** @type {any} */ (enriched).cause = cause;
+      throw enriched;
+    }
     if (isSchemaCacheError(cause)) {
       resetTripColumnCache();
       const supabase = await getSupabaseClient();

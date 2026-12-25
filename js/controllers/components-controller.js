@@ -10,6 +10,7 @@ import {
 } from "../utils/component-rules.js";
 import { getLocalTodayIso } from "../utils/date.js";
 import { createVehiclePageState } from "../utils/page-state.js";
+import { initLanguageToggle } from "../utils/i18n.js";
 import { initThemeToggle } from "../utils/theme.js";
 import {
   escapeHtml,
@@ -288,6 +289,10 @@ async function initComponentsPage() {
     initThemeToggle({
       button: /** @type {HTMLElement | null} */ (qs("[data-theme-toggle]")),
       metaThemeColor: qs('meta[name="theme-color"]')
+    });
+    initLanguageToggle({
+      button: /** @type {HTMLElement | null} */ (qs("[data-lang-toggle]")),
+      label: /** @type {HTMLElement | null} */ (qs("[data-lang-label]"))
     });
 
     const [vehicles, componentRules] = await Promise.all([

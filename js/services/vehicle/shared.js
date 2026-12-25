@@ -35,7 +35,11 @@ export function toPositiveOrNull(value) {
  * @type {ReadonlyMap<string, string>}
  */
 const SUPABASE_ERROR_HINTS = new Map([
-  ["42501", "Akses ditolak: akun ini bukan admin atau sesi login sudah berakhir."],
+  [
+    "42501",
+    "Akses ditolak: role database belum diberi hak pada tabel ini, atau sesi login sudah berakhir. " +
+      "Jalankan database/schema.sql di Supabase SQL Editor."
+  ],
   ["23502", "Ada kolom wajib yang masih kosong."],
   ["23514", "Nilai tidak lolos aturan validasi database."],
   ["42703", "Kolom belum ada di database. Jalankan database/schema.sql."],
@@ -134,6 +138,43 @@ export function toServiceError(error, fallback = "Permintaan ke database gagal."
   if (code) withMeta.code = code;
   withMeta.cause = error;
   return wrapped;
+}
+
+/**
+ * Detects a PostgREST permission failure (HTTP 403 / Postgres 42501).
+ *
+ * A missing GRANT and a missing RLS policy look different to the user but both
+ * surface as 403, so the message names the table and the exact SQL to run.
+ *
+ * @param {any} error
+ * @returns {boolean}
+ */
+export function isPermissionError(error) {
+  const code = String(error?.code || "").trim();
+  if (code === "42501") return true;
+  const status = Number(error?.status || error?.statusCode || 0);
+  if (status === 403) return true;
+  return /permission denied/i.test(String(error?.message || ""));
+}
+
+/**
+ * Builds an actionable message for a permission failure on a table.
+ *
+ * @param {any} error
+ * @param {string} table
+ * @returns {string}
+ */
+export function describePermissionError(error, table) {
+  const code = String(error?.code || "").trim();
+  const raw = String(error?.message || "").trim();
+  const parts = [
+    `Akses ke tabel public.${table} ditolak (403).`,
+    `Jalankan di Supabase SQL Editor: GRANT SELECT, INSERT, UPDATE, DELETE ON public.${table} TO authenticated; ` +
+      `lalu NOTIFY pgrst, 'reload schema';`
+  ];
+  if (code) parts.push(`kode ${code}`);
+  if (raw) parts.push(raw);
+  return parts.join(" • ");
 }
 
 /**

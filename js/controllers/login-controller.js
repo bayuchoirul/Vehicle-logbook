@@ -7,6 +7,7 @@ import {
   updateUserPassword
 } from "../services/auth-service.js";
 import { consumeUrlAuthError, isRecoveryUrl, qs, setButtonLoading } from "../utils/dom.js";
+import { initLanguageToggle, t } from "../utils/i18n.js";
 
 const LAST_EMAIL_STORAGE_KEY = "vehicle_logbook_last_email";
 
@@ -203,14 +204,11 @@ function bindEvents() {
           window.location.replace("./index.html");
         } else {
           setAuthMode("signin");
-          showBanner(
-            "Pendaftaran berhasil! Silakan cek kotak masuk email Anda untuk konfirmasi akun sebelum masuk.",
-            "success"
-          );
+          showBanner(t("auth.signupSuccess"), "success");
         }
       }
     } catch (err) {
-      showBanner(err instanceof Error ? err.message : "Terjadi kesalahan autentikasi.", "error");
+      showBanner(err instanceof Error ? err.message : t("auth.genericError"), "error");
     } finally {
       setButtonLoading(submitBtn, false);
     }
@@ -227,12 +225,9 @@ function bindEvents() {
     try {
       await sendPasswordResetEmail(email);
       localStorage.setItem(LAST_EMAIL_STORAGE_KEY, email);
-      showBanner(
-        `Tautan reset kata sandi telah dikirim ke ${email}. Silakan periksa kotak masuk atau spam Anda.`,
-        "success"
-      );
+      showBanner(t("auth.resetSent", { email }), "success");
     } catch (err) {
-      showBanner(err instanceof Error ? err.message : "Gagal mengirim tautan reset.", "error");
+      showBanner(err instanceof Error ? err.message : t("auth.resetRequestFailed"), "error");
     } finally {
       setButtonLoading(submitBtn, false);
     }
@@ -261,7 +256,7 @@ function bindEvents() {
         window.location.replace("./index.html");
       }, 1200);
     } catch (err) {
-      showBanner(err instanceof Error ? err.message : "Gagal memperbarui kata sandi.", "error");
+      showBanner(err instanceof Error ? err.message : t("auth.updatePasswordFailed"), "error");
     } finally {
       setButtonLoading(submitBtn, false);
     }
@@ -270,6 +265,10 @@ function bindEvents() {
 
 async function initLogin() {
   bindEvents();
+  initLanguageToggle({
+    button: /** @type {HTMLElement | null} */ (qs("[data-lang-toggle]")),
+    label: /** @type {HTMLElement | null} */ (qs("[data-lang-label]"))
+  });
 
   const savedEmail = localStorage.getItem(LAST_EMAIL_STORAGE_KEY) || "";
   const emailInput = /** @type {HTMLInputElement | null} */ (qs("#auth-email"));
@@ -301,7 +300,7 @@ async function initLogin() {
     await redirectIfAuthenticated("./index.html", { isRecoveryFlow });
   } catch (err) {
     showBanner(
-      err instanceof Error ? err.message : "Gagal menghubungkan ke layanan autentikasi.",
+      err instanceof Error ? err.message : t("auth.connectionFailed"),
       "error"
     );
   }

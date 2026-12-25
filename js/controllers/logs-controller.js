@@ -10,6 +10,7 @@ import {
 } from "../services/vehicle-service.js";
 import { shiftMonthKey } from "../components/log-calendar.js";
 import { getLocalTodayIso } from "../utils/date.js";
+import { initLanguageToggle } from "../utils/i18n.js";
 import {
   bindModalDismissHandlers,
   closeModal,
@@ -312,6 +313,10 @@ async function initLogsPage() {
     initThemeToggle({
       button: /** @type {HTMLElement | null} */ (qs("[data-theme-toggle]")),
       metaThemeColor: qs('meta[name="theme-color"]')
+    });
+    initLanguageToggle({
+      button: /** @type {HTMLElement | null} */ (qs("[data-lang-toggle]")),
+      label: /** @type {HTMLElement | null} */ (qs("[data-lang-label]"))
     });
 
     state.vehicles = await listVehicles();

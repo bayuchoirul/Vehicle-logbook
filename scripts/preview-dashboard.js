@@ -1,6 +1,7 @@
 // Fills the dashboard with sample data for visual checks. Loaded only by the
 // local preview server, never by the app.
 import { initCollapsibleSections } from "../js/utils/collapsible.js";
+import { initLanguageToggle } from "../js/utils/i18n.js";
 import { initThemeToggle } from "../js/utils/theme.js";
 
 const set = (selector, text) => {
@@ -254,6 +255,10 @@ initCollapsibleSections();
 initThemeToggle({
   button: document.querySelector("[data-theme-toggle]"),
   metaThemeColor: document.querySelector('meta[name="theme-color"]')
+});
+initLanguageToggle({
+  button: document.querySelector("[data-lang-toggle]"),
+  label: document.querySelector("[data-lang-label]")
 });
 
 // ?queue=1 seeds the offline queue so the pending panel can be inspected.
