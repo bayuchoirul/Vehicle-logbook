@@ -256,6 +256,24 @@ export function consumeUrlAuthError() {
 }
 
 /**
+ * Detects a Supabase recovery link (`#type=recovery` or `?type=recovery`).
+ *
+ * Must be evaluated before the Supabase client initializes: with
+ * `detectSessionInUrl` enabled the client consumes the hash and clears it, so a
+ * later check would no longer see `type=recovery`.
+ *
+ * @param {string} [hash]
+ * @param {string} [search]
+ * @returns {boolean}
+ */
+export function isRecoveryUrl(hash = "", search = "") {
+  return (
+    String(hash || "").includes("type=recovery") ||
+    String(search || "").includes("type=recovery")
+  );
+}
+
+/**
  * Resolves the initial active vehicle ID from localStorage (falling back to the first vehicle).
  *
  * @param {import("../types.js").Vehicle[]} vehicles

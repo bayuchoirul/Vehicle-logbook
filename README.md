@@ -241,6 +241,20 @@ Setelah itu, jalankan skrip generator konfigurasi untuk menghasilkan file `js/co
 node scripts/build-config.js
 ```
 
+#### Konfigurasi URL Autentikasi (wajib untuk reset password)
+
+Supabase hanya menghormati `redirect_to` yang terdaftar. Jika origin aplikasi tidak ada di daftar izin, Supabase **mengabaikan** `redirect_to` dan memakai **Site URL** proyek, sehingga tautan reset password mendarat di domain lain.
+
+Buka **Supabase Dashboard → Authentication → URL Configuration**:
+
+1. **Site URL** — isi domain kanonik aplikasi, mis. `https://vehicle-logbook-chibateam.vercel.app`.
+2. **Redirect URLs** — tambahkan setiap origin yang dipakai, termasuk domain preview/Vercel lain:
+   - `https://vehicle-logbook-chibateam.vercel.app/**`
+   - `https://geartrack-bike-logbook-chibateam.vercel.app/**`
+   - `http://localhost:3000/**` (untuk pengembangan lokal)
+
+Tanpa langkah ini, tautan reset password dan konfirmasi email akan selalu dialihkan ke Site URL, bukan ke halaman asal permintaan.
+
 ### 5. Compile Tailwind CSS
 Kompilasi `src/input.css` menjadi `css/output.css`:
 ```bash

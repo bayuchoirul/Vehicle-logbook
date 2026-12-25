@@ -6,7 +6,7 @@ import {
   signUpWithEmail,
   updateUserPassword
 } from "../services/auth-service.js";
-import { consumeUrlAuthError, qs, setButtonLoading } from "../utils/dom.js";
+import { consumeUrlAuthError, isRecoveryUrl, qs, setButtonLoading } from "../utils/dom.js";
 
 const LAST_EMAIL_STORAGE_KEY = "vehicle_logbook_last_email";
 
@@ -278,10 +278,11 @@ async function initLogin() {
   }
 
   const authError = consumeUrlAuthError();
-  const hash = window.location.hash || "";
-  const search = window.location.search || "";
+  // Read the recovery intent before the Supabase client initializes: with
+  // detectSessionInUrl the client consumes and clears the hash.
+  const isRecoveryFlow = isRecoveryUrl(window.location.hash, window.location.search);
 
-  if (hash.includes("type=recovery") || search.includes("type=recovery")) {
+  if (isRecoveryFlow) {
     setAuthMode("recovery");
   } else {
     setAuthMode("signin");
@@ -297,7 +298,7 @@ async function initLogin() {
       }
     });
 
-    await redirectIfAuthenticated("./index.html");
+    await redirectIfAuthenticated("./index.html", { isRecoveryFlow });
   } catch (err) {
     showBanner(
       err instanceof Error ? err.message : "Gagal menghubungkan ke layanan autentikasi.",
