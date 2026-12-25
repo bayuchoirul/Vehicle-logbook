@@ -54,7 +54,7 @@ export function renderAdminActions(kind, id) {
  */
 export function renderLogRow({ kindBadgeHtml, title, badgesHtml, metaLine, cost, adminActionsHtml }) {
   return `
-    <div class="flex flex-wrap items-center justify-between gap-3 py-3.5">
+    <div class="-mx-2 flex flex-wrap items-center justify-between gap-3 rounded-xl px-2 py-3.5 transition duration-150 hover:bg-slate-50 dark:hover:bg-slate-800/40">
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2">
           ${kindBadgeHtml}
@@ -64,7 +64,7 @@ export function renderLogRow({ kindBadgeHtml, title, badgesHtml, metaLine, cost,
         <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">${metaLine}</p>
       </div>
       <div class="flex items-center gap-2">
-        <p class="text-sm font-bold text-slate-900 dark:text-slate-100">${escapeHtml(formatIDR(cost))}</p>
+        <p class="text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">${escapeHtml(formatIDR(cost))}</p>
         ${adminActionsHtml}
       </div>
     </div>
@@ -82,16 +82,19 @@ export function renderSummary() {
     state.maintenanceLogs.reduce((acc, log) => acc + (Number(log.total_cost) || 0), 0);
 
   /**
+   * @param {string} dot
    * @param {string} classes
    * @param {string} text
    */
-  const chip = (classes, text) =>
-    `<span class="rounded-full px-2.5 py-1 tabular-nums ${classes}">${escapeHtml(text)}</span>`;
+  const chip = (dot, classes, text) =>
+    `<span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold tabular-nums ${classes}">
+       <span class="h-1.5 w-1.5 rounded-full ${dot}"></span>${escapeHtml(text)}
+     </span>`;
 
   container.innerHTML = [
-    chip("bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300", `BBM ${fuelCount}`),
-    chip("bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300", `Servis ${maintCount}`),
-    chip("bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300", `Total ${formatIDR(totalCost)}`)
+    chip("bg-sky-500", "bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300", `BBM ${fuelCount}`),
+    chip("bg-amber-500", "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300", `Servis ${maintCount}`),
+    chip("bg-slate-400", "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300", `Total ${formatIDR(totalCost)}`)
   ].join("");
 }
 

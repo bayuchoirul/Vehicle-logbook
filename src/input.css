@@ -42,3 +42,84 @@
     color: #94a3b8;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Design tokens
+   ---------------------------------------------------------------------------
+   Reusable surfaces so a card looks the same on every page and a visual change
+   lands in one place instead of across dozens of duplicated class strings.
+   --------------------------------------------------------------------------- */
+@layer components {
+  /* Base surface. `card` lifts slightly on hover so interactive sections read as
+     clickable; `card-static` keeps the same look without the motion. */
+  .card {
+    @apply rounded-2xl border border-slate-200 bg-white shadow-xs transition duration-200
+      dark:border-slate-800 dark:bg-slate-900;
+  }
+
+  .card:hover {
+    @apply border-slate-300 shadow-md dark:border-slate-700;
+  }
+
+  .card-static {
+    @apply rounded-2xl border border-slate-200 bg-white shadow-xs
+      dark:border-slate-800 dark:bg-slate-900;
+  }
+
+  /* KPI tile: a thin accent bar on top gives each metric its own colour without
+     flooding the card. */
+  .kpi-tile {
+    @apply relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-xs
+      transition duration-200 dark:border-slate-800 dark:bg-slate-900 sm:p-4;
+  }
+
+  .kpi-tile::before {
+    @apply absolute inset-x-0 top-0 h-0.5 content-[''];
+  }
+
+  .kpi-tile:hover {
+    @apply -translate-y-0.5 border-slate-300 shadow-md dark:border-slate-700;
+  }
+
+  .kpi-tile-odometer::before {
+    @apply bg-slate-400 dark:bg-slate-500;
+  }
+
+  .kpi-tile-fuel::before {
+    @apply bg-sky-500;
+  }
+
+  .kpi-tile-service::before {
+    @apply bg-amber-500;
+  }
+
+  .kpi-tile-range::before {
+    @apply bg-emerald-500;
+  }
+
+  /* Metric number: tabular so digits never jitter between renders. */
+  .stat-value {
+    @apply mt-1.5 text-lg font-bold tabular-nums break-words text-slate-900
+      dark:text-slate-50 sm:text-2xl;
+  }
+
+  /* Section heading with a short accent bar, used instead of a bare <h2>. */
+  .section-head {
+    @apply flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-50;
+  }
+
+  .section-head::before {
+    @apply h-4 w-1 shrink-0 rounded-full bg-sky-500 content-[''];
+  }
+
+  /* Small pill for counts and categories. */
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold
+      uppercase tracking-wide;
+  }
+
+  /* Icon plate used in card headers. */
+  .icon-plate {
+    @apply flex shrink-0 items-center justify-center rounded-xl;
+  }
+}

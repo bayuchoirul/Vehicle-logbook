@@ -137,7 +137,7 @@ export function renderReminderCard(row) {
     .join("");
 
   return `
-    <article class="relative overflow-hidden rounded-xl border ${theme.card} pl-3.5 pr-3.5 py-3 transition hover:shadow-sm">
+    <article class="relative overflow-hidden rounded-xl border ${theme.card} pl-3.5 pr-3.5 py-3 transition duration-200 hover:-translate-y-0.5 hover:shadow-md">
       <span class="absolute inset-y-0 left-0 w-1 ${theme.accent}"></span>
       <div class="flex flex-wrap items-start justify-between gap-2">
         <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
@@ -241,16 +241,18 @@ export function buildRuleGroupCards(rules, badgeLabels = {}) {
         .join("");
 
       return `
-        <div class="rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs transition hover:border-sky-200 dark:border-slate-800 dark:bg-slate-950/40 dark:hover:border-sky-500/40">
+        <div class="rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs transition duration-200 hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-950/40 dark:hover:border-sky-500/40">
           <div class="flex items-center justify-between gap-2">
             <span class="rounded-md bg-slate-900 px-2 py-0.5 text-[10px] font-bold tracking-wide text-white dark:bg-slate-700">
               ${escapeHtml(badge)}
             </span>
             <span class="text-[11px] font-semibold text-slate-500 tabular-nums dark:text-slate-400">${groupRules.length} komponen</span>
           </div>
-          <p class="mt-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-            ${escapeHtml(badgeLabels[badge] || badge)}
-          </p>
+          ${
+            badgeLabels[badge] && badgeLabels[badge] !== badge
+              ? `<p class="mt-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">${escapeHtml(badgeLabels[badge])}</p>`
+              : ""
+          }
           <ul class="mt-1 divide-y divide-slate-100 dark:divide-slate-800">${rowsHtml}</ul>
         </div>
       `;
