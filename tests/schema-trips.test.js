@@ -125,9 +125,9 @@ test("schema.sql enables row level security on trips", () => {
 test("schema.sql defines the trips read and admin-write policies", () => {
   assert.match(schema, /CREATE POLICY "trips_select_policy" ON public\.trips/);
   assert.match(schema, /CREATE POLICY "trips_admin_write_policy" ON public\.trips/);
-  assert.match(schema, /CREATE POLICY "trips_insert_own" ON public\.trips/);
-  assert.match(schema, /CREATE POLICY "trips_update_own" ON public\.trips/);
-  assert.match(schema, /CREATE POLICY "trips_delete_own" ON public\.trips/);
+  assert.match(schema, /tbl \|\| '_insert_own'/);
+  assert.match(schema, /tbl \|\| '_update_own'/);
+  assert.match(schema, /tbl \|\| '_delete_own'/);
 });
 
 test("schema.sql declares no inline FK to public.vehicles", () => {

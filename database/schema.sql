@@ -467,21 +467,6 @@ CREATE POLICY "vehicles_admin_write_policy" ON public.vehicles
   USING (public.is_admin())
   WITH CHECK (public.is_admin());
 
--- Pemilik baris boleh menulis datanya sendiri. Policy bersifat permissive,
--- jadi digabung (OR) dengan policy admin di atas: admin tetap bisa lintas user.
-CREATE POLICY "vehicles_insert_own" ON public.vehicles
-  FOR INSERT TO authenticated
-  WITH CHECK (user_id = auth.uid());
-
-CREATE POLICY "vehicles_update_own" ON public.vehicles
-  FOR UPDATE TO authenticated
-  USING (user_id = auth.uid())
-  WITH CHECK (user_id = auth.uid());
-
-CREATE POLICY "vehicles_delete_own" ON public.vehicles
-  FOR DELETE TO authenticated
-  USING (user_id = auth.uid());
-
 -- fuel_logs
 DROP POLICY IF EXISTS "fuel_logs_select_own" ON public.fuel_logs;
 DROP POLICY IF EXISTS "fuel_logs_insert_own" ON public.fuel_logs;
@@ -498,19 +483,6 @@ CREATE POLICY "fuel_logs_admin_write_policy" ON public.fuel_logs
   FOR ALL TO authenticated
   USING (public.is_admin())
   WITH CHECK (public.is_admin());
-
-CREATE POLICY "fuel_logs_insert_own" ON public.fuel_logs
-  FOR INSERT TO authenticated
-  WITH CHECK (user_id = auth.uid());
-
-CREATE POLICY "fuel_logs_update_own" ON public.fuel_logs
-  FOR UPDATE TO authenticated
-  USING (user_id = auth.uid())
-  WITH CHECK (user_id = auth.uid());
-
-CREATE POLICY "fuel_logs_delete_own" ON public.fuel_logs
-  FOR DELETE TO authenticated
-  USING (user_id = auth.uid());
 
 -- maintenance_logs
 DROP POLICY IF EXISTS "maintenance_logs_select_own" ON public.maintenance_logs;
@@ -529,19 +501,6 @@ CREATE POLICY "maintenance_logs_admin_write_policy" ON public.maintenance_logs
   USING (public.is_admin())
   WITH CHECK (public.is_admin());
 
-CREATE POLICY "maintenance_logs_insert_own" ON public.maintenance_logs
-  FOR INSERT TO authenticated
-  WITH CHECK (user_id = auth.uid());
-
-CREATE POLICY "maintenance_logs_update_own" ON public.maintenance_logs
-  FOR UPDATE TO authenticated
-  USING (user_id = auth.uid())
-  WITH CHECK (user_id = auth.uid());
-
-CREATE POLICY "maintenance_logs_delete_own" ON public.maintenance_logs
-  FOR DELETE TO authenticated
-  USING (user_id = auth.uid());
-
 -- trips
 DROP POLICY IF EXISTS "trips_select_own" ON public.trips;
 DROP POLICY IF EXISTS "trips_insert_own" ON public.trips;
@@ -558,18 +517,49 @@ CREATE POLICY "trips_admin_write_policy" ON public.trips
   USING (public.is_admin())
   WITH CHECK (public.is_admin());
 
-CREATE POLICY "trips_insert_own" ON public.trips
-  FOR INSERT TO authenticated
-  WITH CHECK (user_id = auth.uid());
+-- ----------------------------------------------------------------------------
+-- 6.1 Policy tulis milik pemilik baris (semua tabel data)
+-- ----------------------------------------------------------------------------
+-- Satu blok untuk semua tabel, bukan 12 CREATE POLICY berulang. Setiap policy
+-- di-DROP lebih dulu lalu dibuat ulang, sehingga blok ini idempoten dan tidak
+-- pernah gagal dengan 42710 "policy already exists".
+--
+-- Kenapa penting: sebelumnya policy tulis ditulis manual per tabel, dan
+-- public.trips sempat tertinggal tanpa policy INSERT sehingga setiap simpan
+-- perjalanan ditolak 403 42501 "new row violates row-level security policy".
+-- Dengan loop ini, keempat tabel selalu mendapat policy yang sama.
+--
+-- Policy Postgres bersifat permissive (digabung OR), jadi policy admin di atas
+-- tetap berlaku dan admin masih bisa mengelola data lintas pengguna.
+DO $$
+DECLARE
+  tbl text;
+BEGIN
+  FOREACH tbl IN ARRAY ARRAY['vehicles', 'fuel_logs', 'maintenance_logs', 'trips']
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', tbl || '_insert_own', tbl);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', tbl || '_update_own', tbl);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', tbl || '_delete_own', tbl);
 
-CREATE POLICY "trips_update_own" ON public.trips
-  FOR UPDATE TO authenticated
-  USING (user_id = auth.uid())
-  WITH CHECK (user_id = auth.uid());
+    EXECUTE format(
+      'CREATE POLICY %I ON public.%I FOR INSERT TO authenticated '
+      'WITH CHECK (user_id = auth.uid())',
+      tbl || '_insert_own', tbl
+    );
 
-CREATE POLICY "trips_delete_own" ON public.trips
-  FOR DELETE TO authenticated
-  USING (user_id = auth.uid());
+    EXECUTE format(
+      'CREATE POLICY %I ON public.%I FOR UPDATE TO authenticated '
+      'USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid())',
+      tbl || '_update_own', tbl
+    );
+
+    EXECUTE format(
+      'CREATE POLICY %I ON public.%I FOR DELETE TO authenticated '
+      'USING (user_id = auth.uid())',
+      tbl || '_delete_own', tbl
+    );
+  END LOOP;
+END $$;
 
 -- fuel_prices (baca saja)
 DROP POLICY IF EXISTS "fuel_prices_select_authenticated" ON public.fuel_prices;
